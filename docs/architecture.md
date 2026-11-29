@@ -2571,3 +2571,42 @@ the file had its definition found — a module located, its source parsed — on
 kinds=("include",))` looks up the kinds asked for and skips the rest (a `config:` path counts as an include, as in the
 result); None is every kind. Measured on a four-run workflow's listing: 0.1 s of 0.2 s. Pin: `tests/test_locate.py`
 (`test_only_the_kinds_asked_for_are_looked_up`).
+
+## 38. A dump's key is the dumper's own document, one step before the text (2026-11-29)
+
+**Context.** A consumer names what it keeps by a hash of an object's dump, and has to know before every use whether
+the object is still what it was: a setting may have been changed on the built object. It dumped the object each time
+and compared the text. Measured: 72 µs for an object of four settings and 273 µs for a list of five, and under the
+profiler 88% of a dump was PyYAML's serializer and emitter, turning the represented document into a text that was
+then only compared.
+
+**Decision.** `dump_key(obj, qualified=False)` returns that represented document as nested tuples (each node's tag,
+value and style; a node reached twice as a back-reference) and never serializes it. `dump()` and `dump_key()` share
+`dumper._prepared` (the dumper class with its representers, and the object as it is handed over) and
+`_DUMP_OPTIONS`, so a rule of the dump cannot reach one and miss the other. Two equal keys mean the same text: the
+text is written from the node tree, from which nodes are met twice and from the dumper's options, and the key holds
+the first two while the third is shared.
+
+**What was weighed.** Walking the in-memory marker document (`to_markers`) and comparing that: five to nine times
+faster again (2.8 µs against 26 µs for one small object), but a second reading of an object beside the dumper's. It
+read one list held in two slots and two equal lists as the same, where the text differs by an anchor, and it does not
+see a registered spelling, which decides the text of its type. A consumer that names data by the answer cannot take a
+reading that may differ from the text. The C emitter of libyaml: the text is a hash's input, and two emitters need not
+agree byte for byte.
+
+**Consequences.** Measured on 2026-11-29: 23 µs for the object of four settings, 67 µs for the list of five. About
+10 µs of every key is building the dumper class and its representers, as `dump()` does on every call. A key is not
+text: it is not the same between two versions of confluid or of PyYAML, so nothing lasting is named by it. The
+guarantee runs one way — equal keys, equal text; two different keys were two different texts in every case tried
+(`tests/test_dump_key.py`), and a caller that must know compares the texts.
+
+**Example.**
+
+```python
+key = dump_key(step, qualified=True)
+step.taps = 63
+dump_key(step, qualified=True) != key          # True, and dump() would write another text
+```
+
+**What you may change.** How a key is made faster, behind the same function (a dumper class kept between calls).
+Not its source: a key stays the dumper's own represented document, never a second walk of the object.

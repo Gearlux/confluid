@@ -98,6 +98,7 @@ plugs into the passes, and from the eight names most configs need:
 | Name | One line |
 |---|---|
 | `dump` | A live object graph → reloadable YAML |
+| `dump_key` | What `dump` would write, as a value to compare — made without writing the YAML |
 | `dump_python` | A live object graph → the Python script that builds it again |
 | `register_dump_spelling` | The document spelling of a third-party value type — a marker or plain value, or decline to the placeholder |
 

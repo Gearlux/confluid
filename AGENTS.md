@@ -40,7 +40,7 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
 | `loader` | YAML parsing and composition (includes, imports, scopes glue) and `load`, which runs passes 1–6 |
 | `introspect` | stdlib-only signature/AST scanning: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
 | `configurator` | `configure` / `configure_from_file` (objects → document → pass 7 → apply) |
-| `dumper` | `dump()`, `dumpable_kwargs` (the one object→document reconstruction), `to_markers` |
+| `dumper` | `dump()`, `dump_key()` (what a dump would write, as a value to compare), `dumpable_kwargs` (the one object→document reconstruction), `to_markers` |
 | `python_dump` | `dump_python()` — the graph as constructor calls, built from `dumpable_kwargs` |
 
 ## Standing user rulings — do not re-litigate
@@ -631,6 +631,11 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   script's graph must `dump()` to the original's document; a value a script cannot build is a `PythonDumpError` naming
   its path from the variable name — never a placeholder. A class is imported by `module.qualname` only when that path
   imports back to the class itself. (`tests/test_python_dump.py`; `examples/python_script/`)
+- **`dump_key()` is the dumper's own represented document, never a second reading of the object.** It and `dump()`
+  share `dumper._prepared` and `_DUMP_OPTIONS`; `_node_key` turns the node tree into tuples, a node met twice into a
+  back-reference. Two equal keys mean the same text. Never build a key from `to_markers` or from attributes (measured:
+  that read one list in two slots and two equal lists as the same, and misses a registered spelling), and never hand
+  out a key as a name that lasts — it is not text. §38. (`tests/test_dump_key.py`)
 
 ## Registry, discovery, marks (§4, §10, `docs/discovery.md`)
 
