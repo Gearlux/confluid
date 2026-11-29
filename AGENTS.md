@@ -600,6 +600,19 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   to answer its help there. §35. (`tests/test_notes.py`)
 - `sanitize_schema` (`llm_schema.py`) is pure, stdlib-only, recurses subschema positions only, and
   rewrites the advertised schema, never server-side validation. (`tests/test_llm_schema.py`)
+- **`sanitize_schema` writes a definition referenced more than once out ONCE** (§39): in full where it first
+  appears, titled with its NAME in `$defs`, and a stand-in of that name at every later appearance
+  (`_stand_in`: the slot's own description and default kept, the note after the description). Never inline a
+  definition at every reference again — measured, one schema of 2.9 MB became 77 MB in 322 s — and never name
+  a stand-in by the definition's title, which two definitions may share. A definition referenced once is
+  inlined exactly as before (`_repeated` counts over what the schema reaches, each body read once), so a
+  schema repeating none is unchanged byte for byte; pydantic's `allOf` wrapper around one `$ref` is read as
+  that `$ref` with its siblings, so the name survives there too.
+  (`tests/test_llm_schema.py::test_a_definition_used_twice_is_written_out_once`,
+  `::test_the_written_size_follows_the_definitions_not_their_uses`,
+  `::test_two_definitions_of_one_title_are_told_apart_by_their_names`,
+  `::test_a_definition_used_once_is_written_exactly_as_before`,
+  `::test_a_stand_in_keeps_its_name_under_the_allof_wrapper`)
 - Warn-mode validation names the marker's location (`validation._construction_where`).
   (`tests/test_validation.py::test_warn_mode_names_the_yaml_location`)
 

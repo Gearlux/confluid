@@ -146,6 +146,36 @@ safe = sanitize_schema(Model.model_json_schema())
 It is pure (no input mutation) and rewrites only the **advertised** schema —
 server-side validation still runs against the full model.
 
+### A definition used more than once is written out once
+
+Inlining a definition at every reference multiplies it by its uses, and by the uses of whatever holds it:
+a schema that offers a choice among a few hundred configs grows from megabytes to tens of megabytes. So a
+definition referenced **more than once** is written out in full where it first appears, and every later
+appearance is a stand-in:
+
+```python
+class Inner(BaseModel):
+    x: int = 0
+
+class Outer(BaseModel):
+    left: Inner
+    right: Inner
+
+safe = sanitize_schema(Outer.model_json_schema())
+safe["properties"]["left"]    # {"type": "object", "title": "Inner", "properties": {"x": {...}}}
+safe["properties"]["right"]   # {"type": "object", "title": "Inner",
+                               #  "description": "Inner: written out in full where it first appears in this schema"}
+```
+
+- The full write-out and its stand-ins carry the definition's **name in `$defs`** as their `title`. Two
+  definitions may share a title (two classes named alike in two modules); their names never collide, so a
+  reader finds the one a stand-in means.
+- A stand-in keeps what its own slot says: a description stays, with the note after it, and so does a default.
+- A definition referenced once is inlined exactly as before, untitled by this rule. A schema that repeats no
+  definition comes out byte for byte as it did.
+- A definition that reaches itself is still cut with the words
+  `(recursive schema truncated for LLM compatibility)`.
+
 ## Related surfaces
 
 - **Runnable contracts** — `@output` properties and `Mandatory[T]` inputs,

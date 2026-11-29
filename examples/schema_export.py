@@ -93,6 +93,22 @@ def main() -> None:
     assert "anyOf" not in device and device.get("nullable") is True
     print(f"sanitized device field: {device}")
 
+    # 7. A definition used more than once is written out ONCE: in full where it first appears, and a
+    #    stand-in of its name afterwards — so a schema's size follows what it defines, not how often.
+    twice = {
+        "type": "object",
+        "properties": {"train": {"$ref": "#/$defs/Loader"}, "val": {"$ref": "#/$defs/Loader"}},
+        "$defs": {"Loader": {"type": "object", "properties": {"batch_size": {"type": "integer"}}}},
+    }
+    once = sanitize_schema(twice)["properties"]
+    assert once["train"]["properties"] == {"batch_size": {"type": "integer"}}
+    assert once["val"] == {
+        "type": "object",
+        "title": "Loader",
+        "description": "Loader: written out in full where it first appears in this schema",
+    }
+    print(f"a definition's second appearance: {once['val']}")
+
 
 if __name__ == "__main__":
     main()

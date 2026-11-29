@@ -229,7 +229,9 @@ Two introspection helpers make the same declaration serve every downstream surfa
   (`$ref`/`$defs`, nullable `anyOf`, `allOf`, `const`, …) to the OpenAPI-3.0 subset
   that strict LLM function-calling APIs accept — Google Gemini rejects `$ref`, so a
   typed `config:` MCP tool is otherwise uncallable there. Run every advertised MCP
-  tool schema through it. Pure (stdlib
+  tool schema through it. A definition used more than once is written out once and
+  named where it appears again, so the schema's size follows what it defines, not how
+  often each definition is used. Pure (stdlib
   only, no input mutation); rewrites only the advertised schema, never validation.
 
 ## Runnable example

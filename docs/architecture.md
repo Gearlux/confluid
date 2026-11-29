@@ -2610,3 +2610,48 @@ dump_key(step, qualified=True) != key          # True, and dump() would write an
 
 **What you may change.** How a key is made faster, behind the same function (a dumper class kept between calls).
 Not its source: a key stays the dumper's own represented document, never a second walk of the object.
+
+## 39. An advertised schema writes a definition out once (2026-11-29)
+
+**Context.** `sanitize_schema` removes `$ref` / `$defs`, which strict function-calling APIs refuse, by inlining. It
+inlined a definition in full at EVERY reference. A definition is then multiplied by its uses, and by the uses of
+whatever holds it, at every level of nesting. Measured on a real tool schema that offers a choice among some 300
+configs, with references nested 13 deep and one definition referenced 48 times: 2.9 MB as built (1236 definitions)
+became 77 MB, in 322 s — on every listing of the tools, so a client gave up before it had the list. The same listing
+had taken seconds while the registry behind that choice was smaller: the cost grew with the registry, not with a
+change of code.
+
+**Decision.** A definition referenced more than once is written out in full where it first appears, and each later
+appearance is a stand-in: `{"type": "object", "title": <name>, "description": "<name>: written out in full where it
+first appears in this schema"}`. The full write-out carries the same `title`. The name is the definition's key in
+`$defs`, never its title: two classes named alike in two modules share a title, and pydantic gives them two keys.
+A stand-in keeps what its own slot says (a description, with the note after it; a default). A definition referenced
+once is inlined exactly as before and is not retitled.
+
+**Consequences.** The advertised schema's size follows what the schema defines: the measured one is 2.9 MB in 0.3 s.
+A schema that repeats no definition is unchanged byte for byte, so small tool schemas see nothing. A reader that
+needs a repeated definition's fields in a later slot has to look them up under its name in the same schema; a client
+that validates a call against the advertised schema accepts any object there, and the server still validates against
+the full model. Which appearance is the first is the order the schema is walked in: its properties in order, depth
+first. The schema is still as large as its definitions together: a choice among hundreds of configs stays megabytes,
+and only its author can make that smaller.
+
+**Example.**
+
+```python
+class Inner(BaseModel):
+    x: int = 0
+
+class Outer(BaseModel):
+    left: Inner
+    right: Inner
+
+safe = sanitize_schema(Outer.model_json_schema())
+safe["properties"]["left"]["properties"]["x"]     # {"default": 0, "title": "X", "type": "integer"}
+safe["properties"]["right"]                       # {"type": "object", "title": "Inner", "description":
+                                                  #  "Inner: written out in full where it first appears in this schema"}
+```
+
+**What you may change.** The stand-in's words, and what else a stand-in keeps of its slot. Not the rule that a
+definition is written once, and not the name it is found by: a stand-in named by a title two definitions share points
+at neither.

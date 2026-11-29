@@ -4,6 +4,20 @@ All notable changes to confluid are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [semver](https://semver.org/) — pre-1.0, minor bumps may break.
 
+## [Unreleased]
+
+### Changed
+
+- **`sanitize_schema` writes a definition used more than once out ONCE.** It inlined every `$ref` in full, so a
+  definition was multiplied by its uses and by the uses of whatever held it. Measured on a tool schema offering
+  a choice among some 300 configs, nested 13 deep: 2.9 MB as built became 77 MB and took 322 s, on every
+  listing of the tools. A definition referenced more than once is now written out in full where it first
+  appears, titled with its name in `$defs`, and each later appearance is a stand-in of that name
+  (`{"type": "object", "title": "<name>", "description": "<name>: written out in full where it first
+  appears in this schema"}`, the slot's own description and default kept). The same schema: 2.9 MB in 0.3 s.
+  A definition referenced once is inlined exactly as before, so a schema that repeats none comes out byte for
+  byte the same. Validation is untouched: only the advertised schema is rewritten.
+
 ## [0.5.1] - 2026-11-29
 
 ### Added
