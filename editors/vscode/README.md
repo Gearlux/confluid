@@ -114,6 +114,8 @@ The confluid guide describes it: [Editor Navigation](https://github.com/Gearlux/
 | `confluid: 'Trainer' is registered by 2 classes …`, then VS Code's "Failed to open this link because its target is missing" | Two classes share the name | Write the dotted path or a selector (`Trainer@framework=torch`), as the message says |
 | `confluid: no class or function named 'X' is registered or importable` | No installed package defines or registers it | Check the name; install the package; **Restart the Helper** |
 | A class you just added is not found | The helper imported the packages before you added it | **Confluid: Restart the Helper** |
+| `confluid: 'X' is not defined in … by that name: …` | The class was renamed, moved to another file or removed since the helper imported it (moving it within its file is followed), or its package made the name at run time | Check the name in the config; after a change, **Confluid: Restart the Helper** |
+| `confluid: 'X' cannot be found in …: the file does not parse` | The source file is half typed and the name is not written exactly once in it | Finish the edit and click again |
 
 Limits: only files on disk (`file:` documents) are read; a window on a remote machine (SSH, tunnel) has not been
 tried — the extension and confluid would both have to be installed on that machine.

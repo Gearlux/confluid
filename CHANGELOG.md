@@ -13,6 +13,11 @@ All notable changes to confluid are documented here. The format follows
   load the file as it is now.` A constructor's body is read from its file at the line the loaded code names, so a
   process running over an edited, pulled or reinstalled file failed with `TokenError: ('unterminated string literal
   …')`, naming no file — or, where the line landed on other code, silently found no settings or another function's.
+- **Go to definition follows a source file edited while the helper runs.** `resolve_target` — what a click on a
+  registry name asks the VS Code helper — finds the class or function by name in its file as it reads now. On Python
+  3.13 it answered the line recorded at import: after an edit above a class it jumped to other code, or failed with a
+  `TokenError`. A definition the file no longer holds now says so (before 3.13 a missing class reads "has no source
+  file"). Classes renamed or given another module at run time are found through their methods.
 
 ### Changed
 

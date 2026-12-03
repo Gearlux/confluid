@@ -501,6 +501,13 @@ def test_a_source_file_that_is_gone_is_no_source(tmp_path: Path, monkeypatch: py
     assert not init_source_available(module.Settings.__init__)
 
 
+def test_a_file_that_cannot_be_decoded_is_no_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module, path = _imported(tmp_path, monkeypatch, _AS_IMPORTED)
+    path.write_bytes(b"\xff\xfe\x00 not text")
+    assert init_source_available(module.Settings.__init__) is False
+    assert scan_init_body(module.Settings.__init__) == ()
+
+
 @pytest.mark.parametrize("error", [OSError, SyntaxError, tokenize.TokenError])
 def test_a_read_refused_over_an_unchanged_file_is_no_source(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Type[Exception]

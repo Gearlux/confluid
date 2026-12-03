@@ -66,6 +66,9 @@ from confluid.exceptions import SourceChangedError
 
 SlotKind = Literal["assign", "annassign", "augassign", "setattr"]
 
+#: A statement that defines a class or a function.
+DefinitionNode = Union[ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef]
+
 #: Basename of the generated per-package bake table module (``confluid.bake``
 #: writes ``<package>/_confluid_baked.py``; :func:`baked_init_attrs` imports it).
 BAKED_MODULE_BASENAME = "_confluid_baked"
@@ -117,12 +120,32 @@ def init_callable(target: Any) -> Optional[Any]:
 _definitions_cache: Dict[str, Tuple[List[str], FrozenSet[Tuple[int, str]]]] = {}
 
 
-def _outermost_name(qualname: str) -> str:
+def outermost_name(qualname: str) -> str:
     """``qualname`` without the functions around it: ``make.<locals>.C.__init__`` → ``C.__init__``.
 
     A ``global`` declaration drops those from a code object's name, so they are never compared.
     """
     return qualname.rsplit("<locals>.", 1)[-1]
+
+
+def walk_definitions(tree: ast.AST) -> Iterator[Tuple[str, DefinitionNode]]:
+    """``(qualname, node)`` of every class and function under ``tree``, in no particular order, each named as Python
+    names it: ``Outer.method``, ``make.<locals>.Made``."""
+    pending: List[Tuple[ast.AST, str]] = [(tree, "")]
+    while pending:
+        node, prefix = pending.pop()
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                yield prefix + child.name, child
+                within = "." if isinstance(child, ast.ClassDef) else ".<locals>."
+                pending.append((child, f"{prefix}{child.name}{within}"))
+            else:
+                pending.append((child, prefix))
+
+
+def definition_start(node: DefinitionNode) -> int:
+    """The line a definition begins on, as a code object states it: its first decorator's, else its own."""
+    return node.decorator_list[0].lineno if node.decorator_list else node.lineno
 
 
 def _definitions(filename: str, lines: List[str]) -> FrozenSet[Tuple[int, str]]:
@@ -131,23 +154,15 @@ def _definitions(filename: str, lines: List[str]) -> FrozenSet[Tuple[int, str]]:
     cached = _definitions_cache.get(filename)
     if cached is not None and cached[0] is lines:
         return cached[1]
-    found: Set[Tuple[int, str]] = set()
     try:
-        pending: List[Tuple[ast.AST, str]] = [(ast.parse("".join(lines)), "")]
+        tree: ast.AST = ast.parse("".join(lines))
     except (SyntaxError, ValueError):
-        pending = []
-    while pending:
-        node, prefix = pending.pop()
-        for child in ast.iter_child_nodes(node):
-            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                first = child.decorator_list[0].lineno if child.decorator_list else child.lineno
-                found.add((first, _outermost_name(prefix + child.name)))
-                pending.append((child, f"{prefix}{child.name}.<locals>."))
-            elif isinstance(child, ast.ClassDef):
-                pending.append((child, f"{prefix}{child.name}."))
-            else:
-                pending.append((child, prefix))
-    definitions = frozenset(found)
+        tree = ast.Module(body=[], type_ignores=[])
+    definitions = frozenset(
+        (definition_start(node), outermost_name(qualname))
+        for qualname, node in walk_definitions(tree)
+        if not isinstance(node, ast.ClassDef)
+    )
     _definitions_cache[filename] = (lines, definitions)
     return definitions
 
@@ -157,7 +172,7 @@ def _still_defined(code: CodeType, definitions: FrozenSet[Tuple[int, str]]) -> b
     it, or under its bare name outside every class — a function patched onto a class takes the class's name in its
     code object (fastai's ``@patch def __init__``) while its text stays where it was."""
     line = code.co_firstlineno
-    return (line, _outermost_name(code.co_qualname)) in definitions or (line, code.co_name) in definitions
+    return (line, outermost_name(code.co_qualname)) in definitions or (line, code.co_name) in definitions
 
 
 def _source_text(init_func: Any) -> Optional[str]:
@@ -186,7 +201,11 @@ def _source_text(init_func: Any) -> Optional[str]:
     if not code.co_name.isidentifier() or not Path(code.co_filename).is_file():
         return source
     lines = linecache.getlines(code.co_filename)
-    if lines and not _still_defined(code, _definitions(code.co_filename, lines)):
+    # No lines from a file that holds something: it cannot be read, so there is no source. An EMPTY file has lost the
+    # definition (before Python 3.13 ``linecache`` answers no lines for one).
+    if not lines and Path(code.co_filename).stat().st_size:
+        return source
+    if not _still_defined(code, _definitions(code.co_filename, lines)):
         raise SourceChangedError(
             f"{code.co_filename}:{code.co_firstlineno}: {function.__qualname__} is no longer there: the file changed "
             f"after it was imported. Restart the process to load the file as it is now."
