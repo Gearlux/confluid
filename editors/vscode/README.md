@@ -93,7 +93,7 @@ names, else the nearest `.venv` above the file.
 **Open a file** — any of:
 
 - the graph button on the editor's title bar, top right, while a YAML file is in front;
-- right-click in the YAML editor, or on the file in the Explorer → **Open in StreamStudio**;
+- right-click on the file's tab, in the YAML editor, or on the file in the Explorer → **Open in StreamStudio**;
 - Cmd+Shift+P (Ctrl+Shift+P) → **Confluid: Open in StreamStudio**.
 
 The file is saved first (StreamStudio reads it from disk). An editor already serving the file's folder is used, on

@@ -69,6 +69,9 @@
       "editor/title": [
         { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
       ],
+      "editor/title/context": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+      ],
       "editor/context": [
         { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
       ],
