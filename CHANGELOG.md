@@ -6,6 +6,14 @@ All notable changes to confluid are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A source file rewritten after its import is refused by name** (`SourceChangedError`, a `RuntimeError`):
+  `…/runs.py:214: Run.__init__ is no longer there: the file changed after it was imported. Restart the process to
+  load the file as it is now.` A constructor's body is read from its file at the line the loaded code names, so a
+  process running over an edited, pulled or reinstalled file failed with `TokenError: ('unterminated string literal
+  …')`, naming no file — or, where the line landed on other code, silently found no settings or another function's.
+
 ### Changed
 
 - **`sanitize_schema` writes a definition used more than once out ONCE.** It inlined every `$ref` in full, so a

@@ -38,7 +38,7 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
 | `broadcast` | the ONE precedence rule and its machinery (scanner, views, accept-lists, predicates). Materializes nothing. |
 | `engine` | `flow`/`cast`; `materialize` (passes 7–9) / `settle` (pass 7) — the prepared-data entries `load()` calls, not exported; `_flow_recursive` (settle), `instantiate` (build) |
 | `loader` | YAML parsing and composition (includes, imports, scopes glue) and `load`, which runs passes 1–6 |
-| `introspect` | stdlib-only signature/AST scanning: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
+| `introspect` | signature/AST scanning, stdlib + `exceptions` only: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
 | `configurator` | `configure` / `configure_from_file` (objects → document → pass 7 → apply) |
 | `dumper` | `dump()`, `dump_key()` (what a dump would write, as a value to compare), `dumpable_kwargs` (the one object→document reconstruction), `to_markers` |
 | `python_dump` | `dump_python()` — the graph as constructor calls, built from `dumpable_kwargs` |
@@ -175,6 +175,12 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
 
 ## Slots, signatures and annotations
 
+- **A source file rewritten after its import is refused, never read:** `introspect._source_text` is the one
+  `getsource` of a constructor; a file that no longer defines the code object's name, in classes of its names (or
+  outside every class: a patched-on function), on `co_firstlineno` raises `SourceChangedError` with `file:line`. Never
+  judge by the read text alone, and never turn it into "no body slots".
+  (`tests/test_introspect.py::test_a_source_rewritten_since_its_import_is_refused_by_name`,
+  `::test_an_unchanged_file_is_never_called_changed`) §40.
 - **One slot enumeration:** `introspect.slots(target)` → `Slot(name, kind, annotation, default,
   source, owner)`. A reader states its rule as a KIND SET (`slot_names(target, {...})`), never a
   re-derived filter; `body_slot_names` answers "what does the body assign". Only a kind excludes a

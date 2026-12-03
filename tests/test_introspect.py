@@ -6,11 +6,26 @@ rules are the semantic contract: ``AugAssign`` and literal ``setattr`` slots
 are broadcast-visible NAMES but never pydantic fields or lazy slots.
 """
 
-from typing import Any
+import importlib.util
+import inspect
+import sys
+import tokenize
+from dataclasses import dataclass
+from pathlib import Path
+from types import ModuleType
+from typing import Any, Tuple, Type
 
-from confluid import PartialClass, collect_report, configurable, dump, load, to_pydantic
+import pytest
+
+from confluid import PartialClass, SourceChangedError, collect_report, configurable, dump, load, register, to_pydantic
 from confluid.broadcast import _get_param_kinds
-from confluid.introspect import init_partial_setattr_names, init_setattr_names, scan_init_body, slots
+from confluid.introspect import (
+    init_partial_setattr_names,
+    init_setattr_names,
+    init_source_available,
+    scan_init_body,
+    slots,
+)
 from confluid.partial import Partial, partial_param_names
 
 
@@ -407,3 +422,168 @@ def test_a_literal_body_slot_default_reaches_Slot_default() -> None:
     by_name = {s.name: s.default for s in slots(Loader)}
     assert by_name["batch_size"] == 32
     assert by_name["derived"] is NO_DEFAULT
+
+
+# ---------------------------------------------------------------------------
+# a source file rewritten after its import
+# ---------------------------------------------------------------------------
+
+#: The module as it is imported: ``Settings.__init__`` starts on line 4.
+_AS_IMPORTED = """LIMIT = 1
+
+class Settings:
+    def __init__(self) -> None:
+        self.size = 1
+"""
+
+#: What the file holds afterwards, each leaving something else than that constructor on line 4.
+_REWRITES = {
+    "line-4-ends-a-string": '"""A docstring\nadded since,\nover several\nlines."""\n' + _AS_IMPORTED,
+    "line-4-is-other-code": "A = 1\nB = 2\nC = 3\nD = 4\n" + _AS_IMPORTED,
+    "line-4-is-another-function": "A = 1\nB = 2\n\ndef helper(self):\n    self.other = 2\n" + _AS_IMPORTED,
+    "line-4-is-another-class-s-constructor": (
+        "LIMIT = 1\n\nclass Other:\n    def __init__(self) -> None:\n        self.other = 2\n\n" + _AS_IMPORTED
+    ),
+    "the-file-does-not-parse": "class Settings:\n    def __init__(self) -> None:\n        pass\n    (\n",
+    "the-file-ends-before-line-4": "LIMIT = 1\n",
+    "the-file-is-empty": "",
+}
+
+
+def _imported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, source: str) -> Tuple[ModuleType, Path]:
+    """``source`` written to a file of its own and imported from it."""
+    path = tmp_path / "rewritten.py"
+    path.write_text(source)
+    spec = importlib.util.spec_from_file_location(f"confluid_rewritten_{tmp_path.name}", path)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    monkeypatch.setitem(sys.modules, spec.name, module)
+    spec.loader.exec_module(module)
+    return module, path
+
+
+@pytest.mark.parametrize("scan", [scan_init_body, init_source_available])
+@pytest.mark.parametrize("rewrite", list(_REWRITES))
+def test_a_source_rewritten_since_its_import_is_refused_by_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, rewrite: str, scan: Any
+) -> None:
+    module, path = _imported(tmp_path, monkeypatch, _AS_IMPORTED)
+    path.write_text(_REWRITES[rewrite])
+    with pytest.raises(SourceChangedError) as caught:
+        scan(module.Settings.__init__)
+    assert str(caught.value) == (
+        f"{path}:4: Settings.__init__ is no longer there: the file changed after it was imported. "
+        "Restart the process to load the file as it is now."
+    )
+
+
+def test_load_names_the_rewritten_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module, path = _imported(tmp_path, monkeypatch, _AS_IMPORTED)
+    register(module.Settings)
+    path.write_text(_REWRITES["line-4-ends-a-string"])
+    with pytest.raises(SourceChangedError, match="rewritten.py:4: Settings.__init__"):
+        load("thing: !class:Settings\n")
+
+
+@pytest.mark.parametrize("scan", [scan_init_body, init_source_available])
+def test_a_source_changed_below_the_constructor_is_still_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, scan: Any
+) -> None:
+    module, path = _imported(tmp_path, monkeypatch, _AS_IMPORTED)
+    path.write_text(_AS_IMPORTED + "\nADDED = 2\n")
+    assert scan(module.Settings.__init__)
+
+
+def test_a_source_file_that_is_gone_is_no_source(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    module, path = _imported(tmp_path, monkeypatch, _AS_IMPORTED)
+    path.unlink()
+    assert scan_init_body(module.Settings.__init__) == ()
+    assert not init_source_available(module.Settings.__init__)
+
+
+@pytest.mark.parametrize("error", [OSError, SyntaxError, tokenize.TokenError])
+def test_a_read_refused_over_an_unchanged_file_is_no_source(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Type[Exception]
+) -> None:
+    module, _ = _imported(tmp_path, monkeypatch, _AS_IMPORTED)
+
+    def refuse(_: object) -> str:
+        raise error("could not get source code")
+
+    monkeypatch.setattr(inspect, "getsource", refuse)
+    assert scan_init_body(module.Settings.__init__) == ()
+    assert not init_source_available(module.Settings.__init__)
+
+
+def test_an_unchanged_file_is_never_called_changed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Constructors whose source does not start with a plain ``def`` line, or does not parse on its own."""
+    module, _ = _imported(
+        tmp_path,
+        monkeypatch,
+        '''def keep(*_):
+    return lambda function: function
+
+class Decorated:
+    @keep(
+        1,
+    )
+    def __init__(self) -> None:
+        self.size = 1
+
+class Assigned:
+    __init__ = lambda self: None
+
+class Flush:
+    def __init__(self) -> None:
+        self.text = """a line
+at the margin"""
+
+class Branched:
+    if True:
+        def __init__(self) -> None:
+            self.size = 1
+
+class Generic[T]:
+    def __init__(self) -> None:
+        self.size = 1
+
+def make():
+    class Inner:
+        def __init__(self) -> None:
+            self.size = 1
+    global Declared
+    class Declared:
+        def __init__(self) -> None:
+            self.size = 1
+    return Inner
+
+Made = make()
+
+class Patched:
+    pass
+
+def __init__(self) -> None:
+    self.size = 1
+
+# A function patched onto a class, its code object renamed to match.
+__init__.__code__ = __init__.__code__.replace(co_qualname="Patched.__init__")
+Patched.__init__ = __init__
+''',
+    )
+    for cls in (module.Branched, module.Generic, module.Made, module.Declared, module.Patched):
+        assert [slot.name for slot in scan_init_body(cls.__init__)] == ["size"], cls.__qualname__
+    assert [slot.name for slot in scan_init_body(module.Decorated.__init__)] == ["size"]
+    assert scan_init_body(module.Assigned.__init__) == ()
+    # A string reaching the margin keeps the method from parsing on its own: no body slots, and no complaint.
+    assert scan_init_body(module.Flush.__init__) == ()
+    assert init_source_available(module.Flush.__init__)
+
+
+def test_a_constructor_without_a_source_file_is_no_source() -> None:
+    @dataclass
+    class Generated:
+        size: int = 1
+
+    for constructor in (Generated.__init__, object.__init__):
+        assert scan_init_body(constructor) == ()
+        assert not init_source_available(constructor)

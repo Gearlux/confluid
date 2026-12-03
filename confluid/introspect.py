@@ -20,14 +20,15 @@ view, ``AugAssign`` and literal ``setattr(self, "x", …)`` included) and
 ``PartialClass(...)`` call — deferred body slots, serialized as
 ``_partial_: true``).
 
-This module imports ONLY the stdlib, so it is a dependency leaf: safe for the
-optional-pydantic consumer, and structurally incapable of import cycles.
+This module imports ONLY the stdlib and :mod:`confluid.exceptions` (itself
+stdlib-only), so it stays a dependency leaf: safe for the optional-pydantic
+consumer, and structurally incapable of import cycles.
 
 Load-bearing subtlety: ``inspect.getsource`` follows
 ``functools.wraps``' ``__wrapped__``, so scanning ``cls.__dict__["__init__"]``
 AFTER ``@configurable`` wrapped it still parses the ORIGINAL constructor
-source — never the 6-line validation wrapper. Keep using ``getsource``; never
-read ``__code__`` directly. Pinned by
+source — never the 6-line validation wrapper. Keep using ``getsource``; read
+``__code__`` only off ``inspect.unwrap``'s answer, never the wrapper's. Pinned by
 ``tests/test_introspect.py::test_scan_sees_through_configurable_wrapper``.
 """
 
@@ -37,8 +38,12 @@ import ast
 import functools
 import importlib
 import inspect
+import linecache
 import textwrap
+import tokenize
 import types
+from pathlib import Path
+from types import CodeType
 from typing import (
     Annotated,
     Any,
@@ -56,6 +61,8 @@ from typing import (
     get_origin,
     get_type_hints,
 )
+
+from confluid.exceptions import SourceChangedError
 
 SlotKind = Literal["assign", "annassign", "augassign", "setattr"]
 
@@ -105,6 +112,88 @@ def init_callable(target: Any) -> Optional[Any]:
     return target
 
 
+#: Per source file: the lines last parsed (``linecache`` hands out the same list until the file changes) and what
+#: they define (:func:`_definitions`).
+_definitions_cache: Dict[str, Tuple[List[str], FrozenSet[Tuple[int, str]]]] = {}
+
+
+def _outermost_name(qualname: str) -> str:
+    """``qualname`` without the functions around it: ``make.<locals>.C.__init__`` → ``C.__init__``.
+
+    A ``global`` declaration drops those from a code object's name, so they are never compared.
+    """
+    return qualname.rsplit("<locals>.", 1)[-1]
+
+
+def _definitions(filename: str, lines: List[str]) -> FrozenSet[Tuple[int, str]]:
+    """``(first line, name)`` of every function ``lines`` defines, as a code object states them: the line of its
+    first decorator or its ``def``, and its name with the classes around it. Empty when the text does not parse."""
+    cached = _definitions_cache.get(filename)
+    if cached is not None and cached[0] is lines:
+        return cached[1]
+    found: Set[Tuple[int, str]] = set()
+    try:
+        pending: List[Tuple[ast.AST, str]] = [(ast.parse("".join(lines)), "")]
+    except (SyntaxError, ValueError):
+        pending = []
+    while pending:
+        node, prefix = pending.pop()
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                first = child.decorator_list[0].lineno if child.decorator_list else child.lineno
+                found.add((first, _outermost_name(prefix + child.name)))
+                pending.append((child, f"{prefix}{child.name}.<locals>."))
+            elif isinstance(child, ast.ClassDef):
+                pending.append((child, f"{prefix}{child.name}."))
+            else:
+                pending.append((child, prefix))
+    definitions = frozenset(found)
+    _definitions_cache[filename] = (lines, definitions)
+    return definitions
+
+
+def _still_defined(code: CodeType, definitions: FrozenSet[Tuple[int, str]]) -> bool:
+    """Whether ``definitions`` holds ``code``'s function on its first line: under its name and the classes around
+    it, or under its bare name outside every class — a function patched onto a class takes the class's name in its
+    code object (fastai's ``@patch def __init__``) while its text stays where it was."""
+    line = code.co_firstlineno
+    return (line, _outermost_name(code.co_qualname)) in definitions or (line, code.co_name) in definitions
+
+
+def _source_text(init_func: Any) -> Optional[str]:
+    """``init_func``'s source as its file holds it NOW; ``None`` when there is no source to read.
+
+    ``inspect`` reads the file on disk at the line the LOADED code was compiled from. A file rewritten after its
+    import holds something else there: the read raises ``tokenize.TokenError`` or ``SyntaxError``, runs out of
+    file, or answers other code — which a scan would take for this constructor's body. So the file, where there is
+    one, must still define this function on that line (:func:`_still_defined`). A rewrite that leaves that much in
+    place cannot be told apart and is read as it is.
+
+    Raises:
+        SourceChangedError: The file no longer defines this function where the loaded code says it does.
+    """
+    function = inspect.unwrap(init_func)
+    code = getattr(function, "__code__", None)
+    if code is None:  # a built-in or compiled callable: no source
+        return None
+    try:
+        source: Optional[str] = inspect.getsource(function)
+    except TypeError:
+        return None
+    except (OSError, SyntaxError, tokenize.TokenError):
+        source = None
+    # A lambda has no ``def`` to look for; a function without a file of its own has nothing that could have changed.
+    if not code.co_name.isidentifier() or not Path(code.co_filename).is_file():
+        return source
+    lines = linecache.getlines(code.co_filename)
+    if lines and not _still_defined(code, _definitions(code.co_filename, lines)):
+        raise SourceChangedError(
+            f"{code.co_filename}:{code.co_firstlineno}: {function.__qualname__} is no longer there: the file changed "
+            f"after it was imported. Restart the process to load the file as it is now."
+        )
+    return source
+
+
 def init_source_available(init_func: Any) -> bool:
     """True when ``inspect.getsource`` can read this ``__init__``'s source.
 
@@ -119,12 +208,11 @@ def init_source_available(init_func: Any) -> bool:
     Like the scanners below, this sees through ``functools.wraps`` wrappers
     (``getsource`` follows ``__wrapped__``), so probing the validation-wrapped
     ``__init__`` reports on the ORIGINAL constructor's source.
+
+    Raises:
+        SourceChangedError: The file changed after its import (:func:`_source_text`).
     """
-    try:
-        inspect.getsource(init_func)
-    except (OSError, TypeError):
-        return False
-    return True
+    return _source_text(init_func) is not None
 
 
 def baked_init_attrs(klass: Any) -> Optional[Tuple[str, ...]]:
@@ -180,10 +268,12 @@ def scan_init_body(init_func: Any) -> Tuple[BodySlot, ...]:
     Underscore-prefixed names are filtered at scan time. Unreadable source
     (``inspect.getsource`` failure) or unparsable source returns ``()`` —
     callers treat "no source" as "no body slots".
+
+    Raises:
+        SourceChangedError: The file changed after its import (:func:`_source_text`) — never "no body slots".
     """
-    try:
-        source = inspect.getsource(init_func)
-    except (OSError, TypeError):
+    source = _source_text(init_func)
+    if source is None:
         return ()
     try:
         # ``textwrap.dedent`` preserves relative indentation (strips the

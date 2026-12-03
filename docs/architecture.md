@@ -2655,3 +2655,43 @@ safe["properties"]["right"]                       # {"type": "object", "title": 
 **What you may change.** The stand-in's words, and what else a stand-in keeps of its slot. Not the rule that a
 definition is written once, and not the name it is found by: a stand-in named by a title two definitions share points
 at neither.
+
+## 40. A source file rewritten after its import is refused by name (2026-12-03)
+
+**Context.** The body slots of a class are read with `inspect.getsource`, which opens the file on disk at the line
+the LOADED code was compiled from. A test run of a consuming project ran while three source files of an editable
+install were rewritten: 19 tests failed with `does not build: TokenError: ('unterminated string literal (detected
+at line 73)', (73, 66))`, which names no file. The same stale read is quieter when the line lands elsewhere.
+Measured with a three-line class rewritten after its import: lines ending inside a string raised `TokenError`; lines
+of other code, or a file now shorter than the constructor's line, gave NO body slots; another function landing on
+the line gave THAT function's attributes as the constructor's slots.
+
+**Decision.** `introspect._source_text` is the one read, for the scan and for `init_source_available`. Where the
+function's file exists, its present text is parsed (once per version `linecache` holds) and must define a function
+of the code object's name, inside classes of its names, starting on `co_firstlineno`; else `SourceChangedError`
+names `file:line`. Whether the read itself raised is not what decides: a read that fails over a text still holding
+the definition is "no source". Functions around the class are not compared, since a `global` declaration drops them
+from a code object's name. A definition outside every class is accepted under the code object's bare name, since a
+function patched onto a class takes the class's name there (measured: fastai's `@patch def __init__` on
+`pandas.DataFrame` was refused without this). A lambda has no `def` to look for. A file that is gone stays "no
+source".
+
+Looking only at the text read was not enough: measured over three rewritten modules, constructors that landed on
+ANOTHER class's `__init__` read as their own.
+
+**Consequences.** A long-running process whose files changed says so and what to do, where it either failed with a
+tokenizer's words or went on with settings it had read from other code. Nothing is reloaded or retried. Not seen: a
+rewrite that leaves the same method of a same-named class (or a function of that name outside any class) starting on
+the line, whatever it changed in the body or after it; the file is then read as it is. Every file holding a scanned
+constructor is parsed once more. The error is not cached, so every read of a stale class raises again.
+
+**Example.**
+
+```python
+scan_init_body(Run.__init__)   # runs.py edited above Run since the import
+# SourceChangedError: …/runs.py:214: Run.__init__ is no longer there: the file changed after it was imported.
+#                     Restart the process to load the file as it is now.
+```
+
+**What you may change.** The words of the message. Not the refusal itself: "no body slots" for a stale file drops
+settings without a word.
