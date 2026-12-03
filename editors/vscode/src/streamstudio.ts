@@ -54,3 +54,20 @@ export function graphAddress(output: string): string | undefined {
   const addresses = output.match(/https?:\/\/\S+/g);
   return addresses ? addresses[addresses.length - 1] : undefined;
 }
+
+/**
+ * The command line that opens `url` in the browser `app` names (the `confluid.streamstudio.browser` setting): on macOS
+ * an application's name or path (`open -a "Google Chrome" <url>`), elsewhere a command (`firefox`, a path to
+ * `chrome.exe`) given the address. Undefined for an empty setting: the system's default browser opens it.
+ */
+export function browserCommand(
+  app: string,
+  url: string,
+  platform: NodeJS.Platform = process.platform,
+): [string, string[]] | undefined {
+  const name = app.trim();
+  if (!name) {
+    return undefined;
+  }
+  return platform === "darwin" ? ["open", ["-a", name, url]] : [name, [url]];
+}

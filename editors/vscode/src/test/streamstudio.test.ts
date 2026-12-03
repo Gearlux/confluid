@@ -2,7 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { graphAddress, openArgs, PythonApi, selectedPython } from "../streamstudio";
+import { browserCommand, graphAddress, openArgs, PythonApi, selectedPython } from "../streamstudio";
 
 test("the graph is opened by its file, on the editor already serving its folder or a new one", () => {
   assert.deepEqual(openArgs("/w/my graphs/demo.yaml"), [
@@ -41,4 +41,12 @@ test("an interpreter that is not on disk is never used: the window's, else none"
   };
   assert.equal(await selectedPython(api, "r", (file) => file === "/w/.venv/bin/python"), "/w/.venv/bin/python");
   assert.equal(await selectedPython(api, "r", () => false), undefined);
+});
+
+test("a named browser opens the page: an application on macOS, a command elsewhere; none named, the default", () => {
+  const url = "http://127.0.0.1:8191/?graph=demo";
+  assert.deepEqual(browserCommand(" Google Chrome ", url, "darwin"), ["open", ["-a", "Google Chrome", url]]);
+  assert.deepEqual(browserCommand("firefox", url, "linux"), ["firefox", [url]]);
+  assert.deepEqual(browserCommand("C:\\Program Files\\chrome.exe", url, "win32"), ["C:\\Program Files\\chrome.exe", [url]]);
+  assert.equal(browserCommand("  ", url, "darwin"), undefined);
 });

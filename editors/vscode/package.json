@@ -39,9 +39,14 @@
         "confluid.streamstudio.openIn": {
           "type": "string",
           "enum": ["vscode", "browser"],
-          "enumDescriptions": ["In VS Code's Simple Browser, beside the YAML", "In the system's web browser"],
+          "enumDescriptions": ["In VS Code's Simple Browser, beside the YAML", "In a web browser: the system's default one, or the one Browser names"],
           "default": "vscode",
           "markdownDescription": "Where **Confluid: Open in StreamStudio** shows the editor."
+        },
+        "confluid.streamstudio.browser": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The browser StreamStudio opens in when `#confluid.streamstudio.openIn#` is `browser`. Empty: the system's default browser. On macOS an application's name or path (`Google Chrome`, `Firefox`, `Safari`); elsewhere the command that starts it (`firefox`, `google-chrome`, the path to `chrome.exe`)."
         }
       }
     },

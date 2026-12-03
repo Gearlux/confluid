@@ -7,8 +7,8 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { HelperClient, Location, Mention, pythonSpawner } from "./helper";
 import { findPython, importsOf, linkTooltip, mentionAt } from "./mentions";
-import { execFile } from "node:child_process";
-import { graphAddress, openArgs, PythonApi, selectedPython } from "./streamstudio";
+import { execFile, spawn } from "node:child_process";
+import { browserCommand, graphAddress, openArgs, PythonApi, selectedPython } from "./streamstudio";
 
 const SELECTOR: vscode.DocumentSelector = [{ scheme: "file", language: "yaml" }];
 
@@ -190,7 +190,13 @@ async function openInStreamStudio(uri: vscode.Uri | undefined, storage: string, 
   output.appendLine(`streamstudio: ${address.toString(true)}`);
   const where = vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.openIn", "vscode");
   if (where === "browser") {
-    await vscode.env.openExternal(address);
+    const app = vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.browser", "");
+    const command = browserCommand(app, address.toString(true));
+    if (command === undefined) {
+      await vscode.env.openExternal(address);
+    } else {
+      await launch(command, output);
+    }
     return;
   }
   // VS Code's built-in Simple Browser, beside the YAML.
@@ -202,6 +208,28 @@ async function openInStreamStudio(uri: vscode.Uri | undefined, storage: string, 
   } catch {
     await vscode.commands.executeCommand("simpleBrowser.show", address.toString(true));
   }
+}
+
+/**
+ * Start the browser's command line. macOS's `open` hands the page over and returns, so its answer is waited for (an
+ * application it cannot find is an error); any other command is the browser itself, left running, detached.
+ */
+function launch([command, args]: [string, string[]], output: vscode.OutputChannel): Promise<void> {
+  output.appendLine(`$ ${command} ${args.join(" ")}`);
+  return new Promise((resolve, reject) => {
+    if (command === "open") {
+      execFile(command, args, { timeout: 30_000 }, (error, _stdout, stderr) =>
+        error ? reject(new Error(stderr.trim() || error.message)) : resolve(),
+      );
+      return;
+    }
+    const child = spawn(command, args, { detached: true, stdio: "ignore" });
+    child.once("error", (error) => reject(new Error(`cannot start the browser ${command}: ${error.message}`)));
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
 }
 
 /** The Python extension's interpreter for `uri`; without that extension, the one the helper would use. */
