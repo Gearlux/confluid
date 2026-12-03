@@ -76,7 +76,55 @@ YAML file; a window that was already open picks it up without a reload.
 |---|---|
 | `confluid.pythonPath` | The Python that has confluid. Empty (the default): the nearest `.venv` above the config file (`.venv/bin/python`, `.venv\Scripts\python.exe` on Windows), else `python3` (`python` on Windows) on the `PATH`. A leading `~/` is your home folder. |
 | **Confluid: Restart the Helper** | Starts the Python helper again — after you install or change packages, so it sees the new classes. |
-| **Confluid: Open in StreamStudio** | Opens the YAML file in the [StreamStudio](https://github.com/Gearlux/streamstudio) graph editor: a button on a YAML editor's title bar, and in the editor's and the Explorer's right-click menu. It runs `python -m streamstudio.cli` with the interpreter the Python extension has selected for the file (without that extension: the one `confluid.pythonPath` names, as above), saves the file first, runs `streamstudio open <file> --auto_port --background` — StreamStudio answers from the editor already serving the file's folder, else starts one on the next free port —, and opens its page on that graph — in VS Code's Simple Browser beside the YAML, or in a web browser with `confluid.streamstudio.openIn: browser` — the system's default one, or the one `confluid.streamstudio.browser` names (on macOS an application: `Google Chrome`; elsewhere a command: `firefox`). What it ran and printed is in the **Confluid** output panel; `streamstudio stop` stops the editor. That Python needs streamstudio installed. |
+| **Confluid: Open in StreamStudio** | Opens the YAML file in the StreamStudio graph editor — see [Open in StreamStudio](#open-in-streamstudio). |
+| `confluid.streamstudio.openIn` | Where that editor shows: `vscode` (the default), VS Code's Simple Browser beside the YAML; `browser`, a web browser. |
+| `confluid.streamstudio.browser` | The web browser for `openIn: browser`. Empty (the default): the system's default browser. On macOS an application's name or path (`Google Chrome`, `Safari`, `Firefox`); on Linux and Windows the command that starts it (`firefox`, `google-chrome`, the path to `chrome.exe`). |
+
+## Open in StreamStudio
+
+[StreamStudio](https://github.com/Gearlux/streamstudio) is a graph editor for YAML pipelines. The extension opens a
+YAML file in it, on that file's graph.
+
+**Before the first time:** the Python that VS Code uses for the file needs streamstudio installed. That Python is
+the one the Python extension has selected — the interpreter in VS Code's status bar (**Python: Select Interpreter**
+changes it). Without the Python extension, or when its interpreter is not on disk, it is the one `confluid.pythonPath`
+names, else the nearest `.venv` above the file.
+
+**Open a file** — any of:
+
+- the graph button on the editor's title bar, top right, while a YAML file is in front;
+- right-click in the YAML editor, or on the file in the Explorer → **Open in StreamStudio**;
+- Cmd+Shift+P (Ctrl+Shift+P) → **Confluid: Open in StreamStudio**.
+
+The file is saved first (StreamStudio reads it from disk). An editor already serving the file's folder is used, on
+whatever port it took; otherwise one starts in the background on the next free port. The page opens on the file's
+graph.
+
+**Choose where the page opens** — Settings (Cmd+, or Ctrl+,), search `confluid streamstudio`:
+
+| Setting in the Settings editor | Value | The page opens |
+|---|---|---|
+| **Streamstudio: Open In** | `vscode` (the default) | in a VS Code tab beside the YAML (the Simple Browser) |
+| **Streamstudio: Open In** | `browser`, with **Streamstudio: Browser** empty | in the system's default browser |
+| **Streamstudio: Open In** | `browser`, with **Streamstudio: Browser** `Google Chrome` | in that browser |
+
+The same in `settings.json` (Cmd+Shift+P → **Preferences: Open User Settings (JSON)**; a workspace's own
+`.vscode/settings.json` or `.code-workspace` file works too):
+
+```json
+"confluid.streamstudio.openIn": "browser",
+"confluid.streamstudio.browser": "Google Chrome"
+```
+
+On macOS **Browser** is an application's name as Finder shows it (`Google Chrome`, `Safari`, `Firefox`, `Brave
+Browser`) or its path (`/Applications/Google Chrome.app`); on Linux and Windows it is the command that starts the
+browser (`firefox`, `google-chrome`, `C:\Program Files\Google\Chrome\Application\chrome.exe`).
+
+**Stop the editor:** `streamstudio stop` in a terminal (`streamstudio list` shows the running ones), or StreamStudio's
+own ⏻ button. Its unsaved work is kept.
+
+**What happened:** View → Output → **Confluid** shows the Python chosen (`streamstudio: opening … with …`), the
+command lines it ran and everything they printed.
 
 ## How it works
 
@@ -117,6 +165,9 @@ The confluid guide describes it: [Editor Navigation](https://github.com/Gearlux/
 | A class you just added is not found | The helper imported the packages before you added it | **Confluid: Restart the Helper** |
 | `confluid: 'X' is not defined in … by that name: …` | The class was renamed, moved to another file or removed since the helper imported it (moving it within its file is followed), or its package made the name at run time | Check the name in the config; after a change, **Confluid: Restart the Helper** |
 | `confluid: 'X' cannot be found in …: the file does not parse` | The source file is half typed and the name is not written exactly once in it | Finish the edit and click again |
+| **Open in StreamStudio** says `No module named streamstudio` | The Python it picked has no streamstudio | Select another interpreter (**Python: Select Interpreter**), or install streamstudio into that one; the **Confluid** output panel names the Python it used |
+| **Open in StreamStudio** says `Unable to find application named '…'` | **Streamstudio: Browser** names no application on this Mac | Write its name as Finder shows it (`Google Chrome`), or its path; empty it for the default browser |
+| The Open in StreamStudio button or setting is missing | The window still runs the extension it loaded before the update | Cmd+Shift+P → **Developer: Reload Window** |
 
 Limits: only files on disk (`file:` documents) are read; a window on a remote machine (SSH, tunnel) has not been
 tried — the extension and confluid would both have to be installed on that machine.
