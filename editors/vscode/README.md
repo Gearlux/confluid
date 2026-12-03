@@ -76,6 +76,7 @@ YAML file; a window that was already open picks it up without a reload.
 |---|---|
 | `confluid.pythonPath` | The Python that has confluid. Empty (the default): the nearest `.venv` above the config file (`.venv/bin/python`, `.venv\Scripts\python.exe` on Windows), else `python3` (`python` on Windows) on the `PATH`. A leading `~/` is your home folder. |
 | **Confluid: Restart the Helper** | Starts the Python helper again — after you install or change packages, so it sees the new classes. |
+| **Confluid: Open in StreamStudio** | Opens the YAML file in the [StreamStudio](https://github.com/Gearlux/streamstudio) graph editor: a button on a YAML editor's title bar, and in the editor's and the Explorer's right-click menu. It runs `python -m streamstudio.cli` with the interpreter the Python extension has selected for the file (without that extension: the one `confluid.pythonPath` names, as above), saves the file first, runs `streamstudio open <file> --auto_port --background` — StreamStudio answers from the editor already serving the file's folder, else starts one on the next free port —, and opens its page on that graph — in VS Code's Simple Browser beside the YAML, or in your web browser with `confluid.streamstudio.openIn: browser`. What it ran and printed is in the **Confluid** output panel; `streamstudio stop` stops the editor. That Python needs streamstudio installed. |
 
 ## How it works
 
@@ -127,6 +128,7 @@ tried — the extension and confluid would both have to be installed on that mac
 | `src/extension.ts` | The VS Code side: a link provider (Cmd+click), a definition provider (F12), the restart command, a cache per document version |
 | `src/helper.ts` | The helper's client: one JSON request per line, answers matched by id, timeouts, restart after the helper ends, a 30 s back-off when it never answered |
 | `src/mentions.ts` | Choosing the Python, finding the mention under the cursor, a document's `import:` modules, the tooltips |
+| `src/streamstudio.ts` | Open in StreamStudio: the Python extension's interpreter, the command line, the page it prints |
 | `src/test/` | Node tests: the client against a fake process, the choices above, and one run against the real helper |
 | `src/vscode-test/` | The extension inside this machine's VS Code, with a throwaway profile, on a fixture project |
 

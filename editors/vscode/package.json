@@ -23,7 +23,8 @@
     "go to definition"
   ],
   "activationEvents": [
-    "onLanguage:yaml"
+    "onLanguage:yaml",
+    "onCommand:confluid.openInStreamStudio"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -34,6 +35,13 @@
           "type": "string",
           "default": "",
           "markdownDescription": "The Python that has confluid installed. Empty: the nearest `.venv` above the config file, else `python3` on the `PATH`."
+        },
+        "confluid.streamstudio.openIn": {
+          "type": "string",
+          "enum": ["vscode", "browser"],
+          "enumDescriptions": ["In VS Code's Simple Browser, beside the YAML", "In the system's web browser"],
+          "default": "vscode",
+          "markdownDescription": "Where **Confluid: Open in StreamStudio** shows the editor."
         }
       }
     },
@@ -41,8 +49,28 @@
       {
         "command": "confluid.restartHelper",
         "title": "Confluid: Restart the Helper"
+      },
+      {
+        "command": "confluid.openInStreamStudio",
+        "title": "Open in StreamStudio",
+        "category": "Confluid",
+        "icon": "$(type-hierarchy)"
       }
-    ]
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml" }
+      ],
+      "editor/title": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+      ],
+      "explorer/context": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+      ]
+    }
   },
   "scripts": {
     "compile": "tsc -p .",
