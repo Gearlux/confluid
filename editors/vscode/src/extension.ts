@@ -121,11 +121,18 @@ export function activate(context: vscode.ExtensionContext): void {
       clients.forEach((client) => client.restart());
       output.appendLine("helper restarted");
     }),
-    vscode.commands.registerCommand("confluid.openInStreamStudio", (uri?: vscode.Uri) =>
-      openInStreamStudio(uri, storage, output).catch((error: Error) => {
-        output.appendLine(`streamstudio: ${error.message}`);
-        vscode.window.showErrorMessage(`StreamStudio: ${error.message}`);
-      }),
+    ...(
+      [
+        ["confluid.openInStreamStudio", undefined],
+        ["confluid.openInStreamStudioBrowser", "browser"],
+      ] as const
+    ).map(([command, where]) =>
+      vscode.commands.registerCommand(command, (uri?: vscode.Uri) =>
+        openInStreamStudio(uri, storage, output, where).catch((error: Error) => {
+          output.appendLine(`streamstudio: ${error.message}`);
+          vscode.window.showErrorMessage(`StreamStudio: ${error.message}`);
+        }),
+      ),
     ),
     vscode.workspace.onDidCloseTextDocument((document) => cache.delete(document.uri.toString())),
     vscode.workspace.onDidChangeConfiguration((event) => {
@@ -152,7 +159,12 @@ function targetUri(target: Location): vscode.Uri {
  * Open a YAML file in StreamStudio with the interpreter the Python extension has selected for it (else the one the
  * helper uses): the editor already serving its folder, or a new one in the background; then its page.
  */
-async function openInStreamStudio(uri: vscode.Uri | undefined, storage: string, output: vscode.OutputChannel): Promise<void> {
+async function openInStreamStudio(
+  uri: vscode.Uri | undefined,
+  storage: string,
+  output: vscode.OutputChannel,
+  shownIn?: "browser",
+): Promise<void> {
   const target = uri ?? vscode.window.activeTextEditor?.document.uri;
   if (target === undefined || target.scheme !== "file") {
     throw new Error("open a YAML file first");
@@ -188,7 +200,7 @@ async function openInStreamStudio(uri: vscode.Uri | undefined, storage: string, 
   }
   const address = await vscode.env.asExternalUri(vscode.Uri.parse(page));
   output.appendLine(`streamstudio: ${address.toString(true)}`);
-  const where = vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.openIn", "vscode");
+  const where = shownIn ?? vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.openIn", "vscode");
   if (where === "browser") {
     const app = vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.browser", "");
     const command = browserCommand(app, address.toString(true));

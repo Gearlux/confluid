@@ -77,6 +77,7 @@ YAML file; a window that was already open picks it up without a reload.
 | `confluid.pythonPath` | The Python that has confluid. Empty (the default): the nearest `.venv` above the config file (`.venv/bin/python`, `.venv\Scripts\python.exe` on Windows), else `python3` (`python` on Windows) on the `PATH`. A leading `~/` is your home folder. |
 | **Confluid: Restart the Helper** | Starts the Python helper again — after you install or change packages, so it sees the new classes. |
 | **Confluid: Open in StreamStudio** | Opens the YAML file in the StreamStudio graph editor — see [Open in StreamStudio](#open-in-streamstudio). |
+| **Confluid: Open in StreamStudio (browser)** | The same, in a web browser whatever `confluid.streamstudio.openIn` says — the one `confluid.streamstudio.browser` names, else the default one. |
 | `confluid.streamstudio.openIn` | Where that editor shows: `vscode` (the default), VS Code's Simple Browser beside the YAML; `browser`, a web browser. |
 | `confluid.streamstudio.browser` | The web browser for `openIn: browser`. Empty (the default): the system's default browser. On macOS an application's name or path (`Google Chrome`, `Safari`, `Firefox`); on Linux and Windows the command that starts it (`firefox`, `google-chrome`, the path to `chrome.exe`). |
 
@@ -95,6 +96,10 @@ names, else the nearest `.venv` above the file.
 - the graph button on the editor's title bar, top right, while a YAML file is in front;
 - right-click on the file's tab, in the YAML editor, or on the file in the Explorer → **Open in StreamStudio**;
 - Cmd+Shift+P (Ctrl+Shift+P) → **Confluid: Open in StreamStudio**.
+
+Beside it in each right-click menu and in the command palette, **Open in StreamStudio (browser)** opens the page in a
+web browser for this once, whatever **Streamstudio: Open In** says (the browser **Streamstudio: Browser** names, else
+the default one).
 
 The file is saved first (StreamStudio reads it from disk). An editor already serving the file's folder is used, on
 whatever port it took; otherwise one starts in the background on the next free port. The page opens on the file's

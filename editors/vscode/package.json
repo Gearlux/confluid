@@ -24,7 +24,8 @@
   ],
   "activationEvents": [
     "onLanguage:yaml",
-    "onCommand:confluid.openInStreamStudio"
+    "onCommand:confluid.openInStreamStudio",
+    "onCommand:confluid.openInStreamStudioBrowser"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -60,23 +61,33 @@
         "title": "Open in StreamStudio",
         "category": "Confluid",
         "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "confluid.openInStreamStudioBrowser",
+        "title": "Open in StreamStudio (browser)",
+        "category": "Confluid",
+        "icon": "$(globe)"
       }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml" }
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml" }
       ],
       "editor/title": [
         { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
       ],
       "editor/title/context": [
-        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml", "group": "navigation" }
       ],
       "editor/context": [
-        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml", "group": "navigation" }
       ],
       "explorer/context": [
-        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml", "group": "navigation" }
       ]
     }
   },
