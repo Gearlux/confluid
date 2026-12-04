@@ -2,9 +2,8 @@
 
 Rules only. The reasons and measurements are the records of [`docs/architecture.md`](docs/architecture.md) (cited as
 §N); usage is the [README](README.md) and the `docs/*.md` topic pages; open work is [`TASKS.md`](TASKS.md). A rule is
-the invariant and its pin (run the pin, don't re-derive the behaviour); where it cites a §N, that record's "Held in
-the code" list names every code site and test of the mechanism — read it before changing the mechanism. Workspace
-rules are not repeated here.
+the invariant and its pin (run the pin, don't re-derive the behaviour); where it cites a §N, that record names every
+code site and test of the mechanism — read it before changing the mechanism. Workspace rules are not repeated here.
 
 ## What it is
 
@@ -359,46 +358,43 @@ Each is a record of `docs/architecture.md`, by number.
 
 ## Standing user rulings — do not re-litigate
 
-- **A configuration utility, not a compiler (2026-08-20):** one precedence rule and few spellings; an ambiguity gets
-  a located refusal or a documented limit, never new precedence machinery.
-- **SR16 — the `KEY(VAL)` scope call form is removed (2026-08-20).** An activation is `dim` or `dim=value` in every
-  spelling (tag suffix, `_scope_` value, `--scope`, `default_scopes:`); anything else is a located `ScopeError`.
+- **A configuration utility, not a compiler:** one precedence rule and few spellings; an ambiguity gets a located
+  refusal or a documented limit, never new precedence machinery.
+- **SR16 — the `KEY(VAL)` scope call form is removed.** An activation is `dim` or `dim=value` in every spelling (tag
+  suffix, `_scope_` value, `--scope`, `default_scopes:`); anything else is a located `ScopeError`.
   `scopes.parse_scope_arg` is the one splitter (`loader._parse_scope_suffix` delegates); never add a second
   (`tests/test_scopes.py::test_a_malformed_activation_string_is_refused_in_every_spelling`).
-- **BC12 — a wrapper shield does not beat a later sweep (2026-08-20).** A kwarg on a wrapper block the wrapper does
-  not accept shields its subtree only from the sweeps it OUT-POSITIONS; a bare key or `**` rider written after the
-  wrapper wins, in both spellings (`tests/test_broadcast_wrapper_override.py`).
-- **BC13 — `optimizer: {x: 1}` at a marker-holding slot is refused as ambiguous (2026-08-20).** Unless the key IS that
-  node's instance name (the kwarg or the constructor-default `name`), the scanner raises a located
-  `ConfigurationError` naming `c.optimizer.x: 1` (set an attribute) and `c.optimizer: !class:...` (replace); the
-  root-dotted `optimizer.x: 1` and `configure()` alike. Nothing more is built on the precedence engine for it
+- **BC12 — a wrapper shield does not beat a later sweep.** A kwarg on a wrapper block the wrapper does not accept
+  shields its subtree only from the sweeps it OUT-POSITIONS; a bare key or `**` rider written after the wrapper wins, in
+  both spellings (`tests/test_broadcast_wrapper_override.py`).
+- **BC13 — `optimizer: {x: 1}` at a marker-holding slot is refused as ambiguous.** Unless the key IS that node's
+  instance name (the kwarg or the constructor-default `name`), the scanner raises a located `ConfigurationError` naming
+  `c.optimizer.x: 1` (set an attribute) and `c.optimizer: !class:...` (replace); the root-dotted `optimizer.x: 1` and
+  `configure()` alike. Nothing more is built on the precedence engine for it
   (`tests/test_broadcast_scoping.py::test_a_bare_mapping_at_a_marker_slot_is_refused_as_ambiguous`).
-- **Zero-arg construction is a recommendation, not a requirement (2026-08-11).** Prefer `Cls()` working with every
-  parameter defaulted and the value needed to *run* validated where it is used. A class keeping a required
-  constructor parameter is NOT a violation: never report, count or track one; suggest the lazy shape only for a new
-  class or a refactor.
-- **Clone is removed (2026-08-15, §18).** There is no copy marker: independence is a second marker (`<<:` an anchored
-  base), sharing is `_ref_` / `${ref:}`. `_clone_` stays in `keys.RESERVED_KEYS` and `clone` in
-  `resolver._MARKER_RESOLVERS` only so every spelling is refused with a location — they are not dead entries (the
-  Clone-removal group in `tests/test_plain_format.py`).
-- **Spellings:** tags are the authoring form, reserved keys the machine form, neither warns and guides show tag
-  input (2026-08-15); `!lazy:` stays an alias; a string is never parsed as a marker (2026-08-18); attribute
-  references are removed (ruling 1b, 2026-08-17).
-- **Position:** a dotted line keeps its LINE's position per key (BC4, option B, 2026-08-19); a later marker replaces
-  an earlier dotted head (PA24, 2026-08-20); a bare sweep restating an addressed key of a `**kwargs` class takes it
-  to the attribute channel (BC14, 2026-08-20); kwargs on a reference tune the shared referent (option A, 2026-08-19).
-- **Slots:** a mapping never silently replaces a live object (2026-08-13); a marker at a slot holding a live child of
-  the same class tunes the child (2026-08-18); the promotion of a value into a declared-deferred slot logs at DEBUG
-  (2026-08-22); repeat flows of a deferred marker are cached (2026-08-24).
-- **The bake is KEPT (2026-08-09)** — never flag packaged mode as dead surface — and zero-user surface stays until
-  1.0 (§10): an audit that finds a census member unused stops there. Public by design despite no users: the
-  exception hierarchy, `configure` / `configure_from_file`, the `ValidationPolicy` knobs, `format_yaml_loc`,
-  `InputSpec` / `OutputSpec`.
-- **Dump:** a non-`@configurable` base's attribute is dumped only when the document set it — accepted cost
-  (2026-09-26); `dump(defaults=True)` is an option of the dump, off by default (2026-10-30).
-- **Requested behaviours:** every error about a document names its `file:line:col` (2026-08-11); a placeholder's
-  fallback is author text (2026-10-14); `pkg://` configs (2026-10-26); an undeclared bare scope activation is
-  refused, an undeclared keyed one stays inert (2026-10-30); go to definition imports nothing (2026-10-31).
+- **Zero-arg construction is a recommendation, not a requirement.** Prefer `Cls()` working with every parameter
+  defaulted and the value needed to *run* validated where it is used. A class keeping a required constructor parameter
+  is NOT a violation: never report, count or track one; suggest the lazy shape only for a new class or a refactor.
+- **Clone is removed (§18).** There is no copy marker: independence is a second marker (`<<:` an anchored base), sharing
+  is `_ref_` / `${ref:}`. `_clone_` stays in `keys.RESERVED_KEYS` and `clone` in `resolver._MARKER_RESOLVERS` only so
+  every spelling is refused with a location — they are not dead entries (the Clone-removal group in
+  `tests/test_plain_format.py`).
+- **Spellings:** tags are the authoring form, reserved keys the machine form, neither warns and guides show tag input;
+  `!lazy:` stays an alias; a string is never parsed as a marker; attribute references are removed (ruling 1b).
+- **Position:** a dotted line keeps its LINE's position per key (BC4, option B); a later marker replaces an earlier
+  dotted head (PA24); a bare sweep restating an addressed key of a `**kwargs` class takes it to the attribute channel
+  (BC14); kwargs on a reference tune the shared referent (option A).
+- **Slots:** a mapping never silently replaces a live object; a marker at a slot holding a live child of the same class
+  tunes the child; the promotion of a value into a declared-deferred slot logs at DEBUG; repeat flows of a deferred
+  marker are cached.
+- **The bake is KEPT** — never flag packaged mode as dead surface — and zero-user surface stays until 1.0 (§10): an
+  audit that finds a census member unused stops there. Public by design despite no users: the exception hierarchy,
+  `configure` / `configure_from_file`, the `ValidationPolicy` knobs, `format_yaml_loc`, `InputSpec` / `OutputSpec`.
+- **Dump:** a non-`@configurable` base's attribute is dumped only when the document set it — accepted cost;
+  `dump(defaults=True)` is an option of the dump, off by default.
+- **Requested behaviours:** every error about a document names its `file:line:col`; a placeholder's fallback is author
+  text; `pkg://` configs; an undeclared bare scope activation is refused, an undeclared keyed one stays inert; go to
+  definition imports nothing.
 
 ## Working on it
 
