@@ -1,0 +1,11 @@
+# Standalone Cargo workspace for `confluid` (library, `hydraide` CLI, and proc-macros).
+# Used when `confluid` is cloned and tested on its own (`cd rust && cargo test --all-features`);
+# inside a multi-project workspace, `.cargo/config.toml` patches `Gearlux/loggair` to the local
+# sibling checkout and the root `Cargo.toml` includes both member crates directly.
+
+[workspace]
+resolver = "2"
+members = [
+    "confluid",
+    "confluid-macros",
+]
