@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING, Any
 from confluid.broadcast import accepts_any_key, accepts_broadcast, accepts_key, declares_key
 from confluid.configurator import configure, configure_from_file
 from confluid.decorators import configurable, output, register
-from confluid.dumper import dump, register_dump_spelling
+from confluid.dumper import dump, dump_key, register_dump_spelling
 from confluid.engine import cast, flow, get_configurable_attrs
 from confluid.exceptions import (
     AmbiguousClassError,
@@ -35,6 +35,7 @@ from confluid.exceptions import (
     PythonDumpError,
     ReferenceResolutionError,
     ScopeError,
+    SourceChangedError,
     UnknownClassError,
     ValidationModeError,
     WorkspaceEnvError,
@@ -103,6 +104,7 @@ __all__ = [
     "WorkspaceEnvError",
     "IntrospectionError",
     "PythonDumpError",
+    "SourceChangedError",
     "configurable",
     "register",
     "output",
@@ -119,6 +121,7 @@ __all__ = [
     "expand_dotted_keys",
     "parse_value",
     "dump",
+    "dump_key",
     "dump_python",
     "register_dump_spelling",
     "configure",

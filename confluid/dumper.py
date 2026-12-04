@@ -1,4 +1,5 @@
 import inspect
+import io
 import types
 from copy import copy
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -31,6 +32,10 @@ from confluid.registry import get_registry, resolve_class
 #: DECLARED slots, ``__confluid_extra__`` covers names nothing declares (a key
 #: setattr'd onto a ``**kwargs`` class).
 _DUMP_KINDS = frozenset({"keyword", "positional_only", "body_slot"})
+
+#: How every dump is laid out: block style, keys in the order they were given. ``dump()`` hands them to the writer
+#: and ``dump_key()`` to the dumper it builds, so a key stands for exactly the text.
+_DUMP_OPTIONS: Dict[str, Any] = {"default_flow_style": False, "sort_keys": False}
 
 
 def _dump_slots(cls: type) -> List[Slot]:
@@ -536,6 +541,49 @@ def dump(
     object already lists every slot). A parameter without a default is left out, and the marker is not changed. Off
     by default: a dump records what was configured; a reader who wants every setting a run uses asks for it.
     """
+    obj, dumper = _prepared(obj, anchor_names, qualified, defaults)
+    text: str = yaml.dump(obj, Dumper=dumper, **_DUMP_OPTIONS)
+    return text
+
+
+def dump_key(obj: Any, *, qualified: bool = False) -> Tuple[Any, ...]:
+    """What ``dump(obj, qualified=qualified)`` would write, as a value to compare — made without writing it.
+
+    The document ``dump()`` is about to write, taken one step before it becomes text. Two EQUAL keys mean
+    ``dump()`` writes the same text for both, so a caller that dumps an object again and again only to see
+    whether it changed compares keys and writes the text when the key differs::
+
+        key = dump_key(step)
+        if key != last_key:
+            text, last_key = dump(step), key        # the YAML writer runs only now
+
+    Every rule of the dump decides the key, because the dumper itself builds it: a class's name, a registered
+    spelling, a path written as its string, one value held in two places (an anchor in the text). A key can be
+    held in a set or a dict; it is no text and is not stable between two versions of confluid — keep the text,
+    or a hash of it, where a name must last.
+    """
+    obj, dumper = _prepared(obj, None, qualified, False)
+    return _node_key(dumper(io.StringIO(), **_DUMP_OPTIONS).represent_data(obj), {})
+
+
+def _node_key(node: Any, seen: Dict[int, Tuple[Any, int]]) -> Tuple[Any, ...]:
+    """A represented node as nested tuples. A node reached again is ``("*", n)`` — the text writes an anchor and
+    an alias there — so one value in two places and two equal values give two keys, as they give two texts.
+    ``seen`` holds each node beside its number, so no id is met again for another node."""
+    met = seen.get(id(node))
+    if met is not None:
+        return ("*", met[1])
+    seen[id(node)] = (node, len(seen))
+    if isinstance(node, yaml.ScalarNode):
+        return (node.tag, node.value, node.style)
+    if isinstance(node, yaml.SequenceNode):
+        return (node.tag, node.flow_style, tuple(_node_key(member, seen) for member in node.value))
+    return (node.tag, node.flow_style, tuple((_node_key(k, seen), _node_key(v, seen)) for k, v in node.value))
+
+
+def _prepared(obj: Any, anchor_names: Optional[Dict[int, str]], qualified: bool, defaults: bool) -> Tuple[Any, Any]:
+    """``obj`` as the dumper is handed it, and the dumper class that writes it — what ``dump()`` and
+    ``dump_key()`` share, so the two cannot differ in a rule."""
 
     class _LocalDumper(CompactDumper):
         _confluid_qualified = qualified
@@ -634,7 +682,7 @@ def dump(
     _discover_and_register(obj)
     if isinstance(obj, dict):
         obj = _reemit_dotted_positions(obj)
-    return yaml.dump(obj, Dumper=_LocalDumper, default_flow_style=False, sort_keys=False)
+    return obj, _LocalDumper
 
 
 def _reemit_dotted_positions(document: Dict[Any, Any]) -> Dict[Any, Any]:

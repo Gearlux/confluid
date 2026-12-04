@@ -27,6 +27,7 @@ from confluid import (
     Reference,
     ReferenceResolutionError,
     ScopeError,
+    SourceChangedError,
     Target,
     UnknownClassError,
     ValidationModeError,
@@ -67,6 +68,7 @@ HIERARCHY = [
     (ConstructionError, RuntimeError),
     (WorkspaceEnvError, RuntimeError),
     (IntrospectionError, TypeError),
+    (SourceChangedError, RuntimeError),
 ]
 
 

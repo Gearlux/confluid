@@ -4,6 +4,43 @@ All notable changes to confluid are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/); versions follow
 [semver](https://semver.org/) — pre-1.0, minor bumps may break.
 
+## [Unreleased]
+
+### Fixed
+
+- **A source file rewritten after its import is refused by name** (`SourceChangedError`, a `RuntimeError`):
+  `…/runs.py:214: Run.__init__ is no longer there: the file changed after it was imported. Restart the process to
+  load the file as it is now.` A constructor's body is read from its file at the line the loaded code names, so a
+  process running over an edited, pulled or reinstalled file failed with `TokenError: ('unterminated string literal
+  …')`, naming no file — or, where the line landed on other code, silently found no settings or another function's.
+- **Go to definition follows a source file edited while the helper runs.** `resolve_target` — what a click on a
+  registry name asks the VS Code helper — finds the class or function by name in its file as it reads now. On Python
+  3.13 it answered the line recorded at import: after an edit above a class it jumped to other code, or failed with a
+  `TokenError`. A definition the file no longer holds now says so (before 3.13 a missing class reads "has no source
+  file"). Classes renamed or given another module at run time are found through their methods.
+
+### Changed
+
+- **`sanitize_schema` writes a definition used more than once out ONCE.** It inlined every `$ref` in full, so a
+  definition was multiplied by its uses and by the uses of whatever held it. Measured on a tool schema offering
+  a choice among some 300 configs, nested 13 deep: 2.9 MB as built became 77 MB and took 322 s, on every
+  listing of the tools. A definition referenced more than once is now written out in full where it first
+  appears, titled with its name in `$defs`, and each later appearance is a stand-in of that name
+  (`{"type": "object", "title": "<name>", "description": "<name>: written out in full where it first
+  appears in this schema"}`, the slot's own description and default kept). The same schema: 2.9 MB in 0.3 s.
+  A definition referenced once is inlined exactly as before, so a schema that repeats none comes out byte for
+  byte the same. Validation is untouched: only the advertised schema is rewritten.
+
+## [0.5.1] - 2026-11-29
+
+### Added
+
+- **`dump_key(obj, qualified=False)`** — what `dump()` would write, as a value to compare, made without writing the
+  YAML. Two equal keys mean the same text, so a caller that dumped an object again and again only to see whether it
+  had changed compares keys and writes the text when the key differs. The dumper itself builds the key, so every rule
+  of the dump decides it (a class's name, a registered spelling, one value held in two places). Measured: 23 µs
+  where the dump took 72 µs for an object of four settings, 67 µs where it took 273 µs for a list of five.
+
 ## [0.5.0] - 2026-11-26
 
 ### Changed

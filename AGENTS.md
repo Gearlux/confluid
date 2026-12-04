@@ -23,7 +23,7 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   `confluid[cli]` extra, console script `hydraide = confluid.cli:main`): `emit CONFIG [--scope
   DIM=VALUE]… [-o FILE]`, `check CONFIG`, `completion bash|zsh|fish`. `confluid-bake` is
   `confluid/bake.py`.
-- **Released on PyPI, latest v0.5.0**, public repo `Gearlux/confluid`. Update this line in the
+- **Released on PyPI, latest v0.5.1**, public repo `Gearlux/confluid`. Update this line in the
   same change as a version bump. New work opens an `[Unreleased]` CHANGELOG section; a release
   proposes its version with rationale and waits for the user's confirmation before tagging.
 - **Performance baseline:** `examples/performance.py` + `docs/performance.md`
@@ -38,9 +38,9 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
 | `broadcast` | the ONE precedence rule and its machinery (scanner, views, accept-lists, predicates). Materializes nothing. |
 | `engine` | `flow`/`cast`; `materialize` (passes 7–9) / `settle` (pass 7) — the prepared-data entries `load()` calls, not exported; `_flow_recursive` (settle), `instantiate` (build) |
 | `loader` | YAML parsing and composition (includes, imports, scopes glue) and `load`, which runs passes 1–6 |
-| `introspect` | stdlib-only signature/AST scanning: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
+| `introspect` | signature/AST scanning, stdlib + `exceptions` only: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
 | `configurator` | `configure` / `configure_from_file` (objects → document → pass 7 → apply) |
-| `dumper` | `dump()`, `dumpable_kwargs` (the one object→document reconstruction), `to_markers` |
+| `dumper` | `dump()`, `dump_key()` (what a dump would write, as a value to compare), `dumpable_kwargs` (the one object→document reconstruction), `to_markers` |
 | `python_dump` | `dump_python()` — the graph as constructor calls, built from `dumpable_kwargs` |
 
 ## Standing user rulings — do not re-litigate
@@ -175,6 +175,12 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
 
 ## Slots, signatures and annotations
 
+- **A source file rewritten after its import is refused, never read:** `introspect._source_text` is the one
+  `getsource` of a constructor; a file that no longer defines the code object's name, in classes of its names (or
+  outside every class: a patched-on function), on `co_firstlineno` raises `SourceChangedError` with `file:line`. Never
+  judge by the read text alone, and never turn it into "no body slots".
+  (`tests/test_introspect.py::test_a_source_rewritten_since_its_import_is_refused_by_name`,
+  `::test_an_unchanged_file_is_never_called_changed`) §40.
 - **One slot enumeration:** `introspect.slots(target)` → `Slot(name, kind, annotation, default,
   source, owner)`. A reader states its rule as a KIND SET (`slot_names(target, {...})`), never a
   re-derived filter; `body_slot_names` answers "what does the body assign". Only a kind excludes a
@@ -483,14 +489,20 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   target is found by walking `sys.meta_path`'s finders plus every `<sys.path entry>/<top>` folder and reading files
   with `ast`, never `find_spec` of a submodule (that imports its parents); an include goes through
   `resolve_config_path` (the one search resolver) with the including file's folder and its project as the working
-  folder. Only `resolve_target` imports — the entry points once per process, then `resolve_class(strict=True)`.
-  A string value that STARTS with `pkg://` is a config link under any key, and a `config:` string ending
-  `.yaml`/`.yml` is the config another run reads: the same resolver with no `base_dir`, since that run starts from the
-  project folder and never sees the file naming it; both are reported as kind `include`, so the extension is
-  unchanged. `--serve` writes its answers on a duplicate of fd 1 and points fd 1 at stderr. The VS Code client is
-  `editors/vscode/` (`npm test`, which CI's Node Tests stage runs — confluid declares `node` in
-  `[tool.aisland.sys-dependencies]` for it; `npm run test:vscode` inside the installed VS Code, a run of your own). §37.
+  folder. Only `resolve_target` imports — the entry points once per process, then `resolve_class(strict=True)`. A
+  string value that STARTS with `pkg://` is a config link under any key, and a `config:` string ending `.yaml`/`.yml`
+  is the config another run reads: the same resolver with no `base_dir`, since that run starts from the project folder
+  and never sees the file naming it; both are reported as kind `include`, so the extension is unchanged.
+  `resolve_target` answers a definition found BY NAME in the file as it reads now, never `inspect`'s recorded line
+  (the helper outlives edits); a method gone from its class never answers a same-named function; a class renamed at
+  run time is found through its own methods, never by what stands on its old line. §41. `--serve` writes its answers
+  on a duplicate of fd 1 and points fd 1 at stderr. The VS Code client is `editors/vscode/` (`npm test`, which CI's
+  Node Tests stage runs — confluid declares `node` in `[tool.aisland.sys-dependencies]` for it; `npm run test:vscode`
+  inside the installed VS Code, a run of your own). §37.
   (`tests/test_locate.py::test_a_dotted_class_is_found_in_its_source_without_importing_it`,
+  `::test_a_definition_is_found_in_the_file_as_it_is_now`,
+  `::test_a_removed_method_never_answers_a_function_of_the_same_name`,
+  `::test_a_class_renamed_at_run_time_is_found_through_its_methods`,
   `::test_the_served_process_keeps_stdout_for_the_protocol`,
   `::test_a_package_reference_is_a_link_whatever_key_holds_it`,
   `::test_a_package_reference_that_is_not_the_whole_value_is_no_link`,
@@ -600,6 +612,19 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   to answer its help there. §35. (`tests/test_notes.py`)
 - `sanitize_schema` (`llm_schema.py`) is pure, stdlib-only, recurses subschema positions only, and
   rewrites the advertised schema, never server-side validation. (`tests/test_llm_schema.py`)
+- **`sanitize_schema` writes a definition referenced more than once out ONCE** (§39): in full where it first
+  appears, titled with its NAME in `$defs`, and a stand-in of that name at every later appearance
+  (`_stand_in`: the slot's own description and default kept, the note after the description). Never inline a
+  definition at every reference again — measured, one schema of 2.9 MB became 77 MB in 322 s — and never name
+  a stand-in by the definition's title, which two definitions may share. A definition referenced once is
+  inlined exactly as before (`_repeated` counts over what the schema reaches, each body read once), so a
+  schema repeating none is unchanged byte for byte; pydantic's `allOf` wrapper around one `$ref` is read as
+  that `$ref` with its siblings, so the name survives there too.
+  (`tests/test_llm_schema.py::test_a_definition_used_twice_is_written_out_once`,
+  `::test_the_written_size_follows_the_definitions_not_their_uses`,
+  `::test_two_definitions_of_one_title_are_told_apart_by_their_names`,
+  `::test_a_definition_used_once_is_written_exactly_as_before`,
+  `::test_a_stand_in_keeps_its_name_under_the_allof_wrapper`)
 - Warn-mode validation names the marker's location (`validation._construction_where`).
   (`tests/test_validation.py::test_warn_mode_names_the_yaml_location`)
 
@@ -631,6 +656,11 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   script's graph must `dump()` to the original's document; a value a script cannot build is a `PythonDumpError` naming
   its path from the variable name — never a placeholder. A class is imported by `module.qualname` only when that path
   imports back to the class itself. (`tests/test_python_dump.py`; `examples/python_script/`)
+- **`dump_key()` is the dumper's own represented document, never a second reading of the object.** It and `dump()`
+  share `dumper._prepared` and `_DUMP_OPTIONS`; `_node_key` turns the node tree into tuples, a node met twice into a
+  back-reference. Two equal keys mean the same text. Never build a key from `to_markers` or from attributes (measured:
+  that read one list in two slots and two equal lists as the same, and misses a registered spelling), and never hand
+  out a key as a name that lasts — it is not text. §38. (`tests/test_dump_key.py`)
 
 ## Registry, discovery, marks (§4, §10, `docs/discovery.md`)
 
@@ -720,9 +750,9 @@ settability predicates). Feature-complete; open work is in `TASKS.md`.
   (`if _trace_on:` in `broadcast`, `trace_enabled(logger)` elsewhere) — the f-string is otherwise
   built for every key. A swapped-in test logger is never gated. (the log-gate group in
   `tests/test_broadcast_scoping.py`)
-- An autouse fixture snapshots and restores the registry (and the dump-spelling store) around
-  every test. Every test file passes alone and under pytest-randomly; never use ordering tricks
-  (`test_zz_*`).
+- An autouse fixture snapshots and restores the registry (and the dump-spelling store and the
+  validation policy) around every test. Every test file passes alone and under pytest-randomly;
+  never use ordering tricks (`test_zz_*`).
 
 ## Documentation and release
 

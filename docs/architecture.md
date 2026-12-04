@@ -2571,3 +2571,180 @@ the file had its definition found — a module located, its source parsed — on
 kinds=("include",))` looks up the kinds asked for and skips the rest (a `config:` path counts as an include, as in the
 result); None is every kind. Measured on a four-run workflow's listing: 0.1 s of 0.2 s. Pin: `tests/test_locate.py`
 (`test_only_the_kinds_asked_for_are_looked_up`).
+
+## 38. A dump's key is the dumper's own document, one step before the text (2026-11-29)
+
+**Context.** A consumer names what it keeps by a hash of an object's dump, and has to know before every use whether
+the object is still what it was: a setting may have been changed on the built object. It dumped the object each time
+and compared the text. Measured: 72 µs for an object of four settings and 273 µs for a list of five, and under the
+profiler 88% of a dump was PyYAML's serializer and emitter, turning the represented document into a text that was
+then only compared.
+
+**Decision.** `dump_key(obj, qualified=False)` returns that represented document as nested tuples (each node's tag,
+value and style; a node reached twice as a back-reference) and never serializes it. `dump()` and `dump_key()` share
+`dumper._prepared` (the dumper class with its representers, and the object as it is handed over) and
+`_DUMP_OPTIONS`, so a rule of the dump cannot reach one and miss the other. Two equal keys mean the same text: the
+text is written from the node tree, from which nodes are met twice and from the dumper's options, and the key holds
+the first two while the third is shared.
+
+**What was weighed.** Walking the in-memory marker document (`to_markers`) and comparing that: five to nine times
+faster again (2.8 µs against 26 µs for one small object), but a second reading of an object beside the dumper's. It
+read one list held in two slots and two equal lists as the same, where the text differs by an anchor, and it does not
+see a registered spelling, which decides the text of its type. A consumer that names data by the answer cannot take a
+reading that may differ from the text. The C emitter of libyaml: the text is a hash's input, and two emitters need not
+agree byte for byte.
+
+**Consequences.** Measured on 2026-11-29: 23 µs for the object of four settings, 67 µs for the list of five. About
+10 µs of every key is building the dumper class and its representers, as `dump()` does on every call. A key is not
+text: it is not the same between two versions of confluid or of PyYAML, so nothing lasting is named by it. The
+guarantee runs one way — equal keys, equal text; two different keys were two different texts in every case tried
+(`tests/test_dump_key.py`), and a caller that must know compares the texts.
+
+**Example.**
+
+```python
+key = dump_key(step, qualified=True)
+step.taps = 63
+dump_key(step, qualified=True) != key          # True, and dump() would write another text
+```
+
+**What you may change.** How a key is made faster, behind the same function (a dumper class kept between calls).
+Not its source: a key stays the dumper's own represented document, never a second walk of the object.
+
+## 39. An advertised schema writes a definition out once (2026-11-29)
+
+**Context.** `sanitize_schema` removes `$ref` / `$defs`, which strict function-calling APIs refuse, by inlining. It
+inlined a definition in full at EVERY reference. A definition is then multiplied by its uses, and by the uses of
+whatever holds it, at every level of nesting. Measured on a real tool schema that offers a choice among some 300
+configs, with references nested 13 deep and one definition referenced 48 times: 2.9 MB as built (1236 definitions)
+became 77 MB, in 322 s — on every listing of the tools, so a client gave up before it had the list. The same listing
+had taken seconds while the registry behind that choice was smaller: the cost grew with the registry, not with a
+change of code.
+
+**Decision.** A definition referenced more than once is written out in full where it first appears, and each later
+appearance is a stand-in: `{"type": "object", "title": <name>, "description": "<name>: written out in full where it
+first appears in this schema"}`. The full write-out carries the same `title`. The name is the definition's key in
+`$defs`, never its title: two classes named alike in two modules share a title, and pydantic gives them two keys.
+A stand-in keeps what its own slot says (a description, with the note after it; a default). A definition referenced
+once is inlined exactly as before and is not retitled.
+
+**Consequences.** The advertised schema's size follows what the schema defines: the measured one is 2.9 MB in 0.3 s.
+A schema that repeats no definition is unchanged byte for byte, so small tool schemas see nothing. A reader that
+needs a repeated definition's fields in a later slot has to look them up under its name in the same schema; a client
+that validates a call against the advertised schema accepts any object there, and the server still validates against
+the full model. Which appearance is the first is the order the schema is walked in: its properties in order, depth
+first. The schema is still as large as its definitions together: a choice among hundreds of configs stays megabytes,
+and only its author can make that smaller.
+
+**Example.**
+
+```python
+class Inner(BaseModel):
+    x: int = 0
+
+class Outer(BaseModel):
+    left: Inner
+    right: Inner
+
+safe = sanitize_schema(Outer.model_json_schema())
+safe["properties"]["left"]["properties"]["x"]     # {"default": 0, "title": "X", "type": "integer"}
+safe["properties"]["right"]                       # {"type": "object", "title": "Inner", "description":
+                                                  #  "Inner: written out in full where it first appears in this schema"}
+```
+
+**What you may change.** The stand-in's words, and what else a stand-in keeps of its slot. Not the rule that a
+definition is written once, and not the name it is found by: a stand-in named by a title two definitions share points
+at neither.
+
+## 40. A source file rewritten after its import is refused by name (2026-12-03)
+
+**Context.** The body slots of a class are read with `inspect.getsource`, which opens the file on disk at the line
+the LOADED code was compiled from. A test run of a consuming project ran while three source files of an editable
+install were rewritten: 19 tests failed with `does not build: TokenError: ('unterminated string literal (detected
+at line 73)', (73, 66))`, which names no file. The same stale read is quieter when the line lands elsewhere.
+Measured with a three-line class rewritten after its import: lines ending inside a string raised `TokenError`; lines
+of other code, or a file now shorter than the constructor's line, gave NO body slots; another function landing on
+the line gave THAT function's attributes as the constructor's slots.
+
+**Decision.** `introspect._source_text` is the one read, for the scan and for `init_source_available`. Where the
+function's file exists, its present text is parsed (once per version `linecache` holds) and must define a function
+of the code object's name, inside classes of its names, starting on `co_firstlineno`; else `SourceChangedError`
+names `file:line`. Whether the read itself raised is not what decides: a read that fails over a text still holding
+the definition is "no source". Functions around the class are not compared, since a `global` declaration drops them
+from a code object's name. A definition outside every class is accepted under the code object's bare name, since a
+function patched onto a class takes the class's name there (measured: fastai's `@patch def __init__` on
+`pandas.DataFrame` was refused without this). A lambda has no `def` to look for. A file that is gone stays "no
+source".
+
+Looking only at the text read was not enough: measured over three rewritten modules, constructors that landed on
+ANOTHER class's `__init__` read as their own.
+
+An EMPTY file has lost the definition although before Python 3.13 `linecache` answers no lines for it (measured:
+3.12.13 `[]`, 3.13.14 `['\n']`); a file with content that cannot be decoded is "no source".
+
+**Consequences.** A long-running process whose files changed says so and what to do, where it either failed with a
+tokenizer's words or went on with settings it had read from other code. Nothing is reloaded or retried. Not seen: a
+rewrite that leaves the same method of a same-named class (or a function of that name outside any class) starting on
+the line, whatever it changed in the body or after it; the file is then read as it is. Every file holding a scanned
+constructor is parsed once more. The error is not cached, so every read of a stale class raises again.
+
+**Example.**
+
+```python
+scan_init_body(Run.__init__)   # runs.py edited above Run since the import
+# SourceChangedError: …/runs.py:214: Run.__init__ is no longer there: the file changed after it was imported.
+#                     Restart the process to load the file as it is now.
+```
+
+**What you may change.** The words of the message. Not the refusal itself: "no body slots" for a stale file drops
+settings without a word.
+
+## 41. Go to definition finds a class by name in its file as it reads now (2026-12-03)
+
+**Context.** `resolve_target` (§37) asked `inspect` where a registered class or function is, and `inspect` answers
+from the line recorded when the module was imported. The editor's helper lives for the whole window, so every edit
+made after the first lookup is made under it. Measured on Python 3.13.14 against a running `--serve`, the class's
+file edited between two requests: two lines added above, another class added above, or a docstring grown over the old
+line gave a WRONG line (`LR = 0.1`, `class Callback:`); an old line that now closed a docstring gave `TokenError:
+('EOF in multi-line string', (1, 1))`; a renamed class answered whatever now stood on the line; a file grown shorter
+said "has no source file". Python 3.12 looks a CLASS up by name and a function by line.
+
+**Decision.** `resolve_target` reads the file's current lines and finds the definition by name with `ast`
+(`introspect.walk_definitions`, the walk §40 uses): a function by the name its code was compiled under
+(`co_qualname`, so a reassigned `__qualname__` does not hide it), a class by `__qualname__`. The recorded line only
+chooses between several definitions of one name. Names that are not as written: a `global` declaration drops the
+functions around one; a function patched onto a class takes the class's name in its code object — accepted as a
+function outside every class, and only where the file defines no such class, so a method taken out of its class never
+answers a function that shares its name; a class renamed at run time, or given a `__module__` of another file, is
+found through its own methods, whose code names the statement and file they were compiled in (only methods below the
+recorded line, and all agreeing, so a borrowed method leads nowhere). A lambda has no name: its recorded line, while
+that holds a `lambda`. A file that does not parse (half typed) answers only a header written exactly once in it. No
+definition → no target, and the reason names both causes it cannot tell apart (the file changed, or the name was set
+at run time); a class carrying no recorded line (before 3.13, or made without a `class` statement) reads "has no
+source file".
+
+The run-time names were found by comparing the new lookup with `inspect`'s over unchanged files: finding by name alone
+lost factory-made classes renamed after their `class` statement (`torch`'s `OpaqueUnaryFn_sqrt`, `mlflow`'s artifact
+sources), which `inspect` had placed.
+
+Rejected: refusing as the constructor scan does (§40) and asking for a restart. A restart imports every entry point
+again (73 s in the environment measured for §37), and going to a definition wants the file as it is, where reading a
+constructor's body has to match the code that is loaded.
+
+**Consequences.** An edit above, or a move within the file, is followed without a restart. Not followed: a definition
+moved to ANOTHER file while the helper runs, and, of several definitions sharing one name, the one nearest the
+recorded line is taken. Each lookup parses one file.
+
+**Example.**
+
+```python
+resolve_target("Trainer")     # Resolution(Location(".../trainers.py", 41), None)
+# two lines are added above `class Trainer`, the process keeps running
+resolve_target("Trainer")     # Resolution(Location(".../trainers.py", 43), None)
+# the class is renamed
+resolve_target("Trainer")     # Resolution(None, "'Trainer' is not defined in .../trainers.py by that name: the file
+#                               changed after it was imported, or the name was set at run time. ...")
+```
+
+**What you may change.** The words of the reasons; more ways to recognise a definition, each with its test and with
+the removed-method pin still passing. Do not go back to the recorded line as the answer.
