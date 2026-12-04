@@ -193,7 +193,7 @@ with `_scope_:` — only the container differs.
 
 A marker that does not make sense is a located `ConfigurationError` at load,
 never a silently degraded value — in BOTH spellings. The tag form refuses the
-shapes that used to drop data in silence:
+shapes that would drop data in silence:
 
 ```yaml
 x: !class:Foo bar              # a scalar after the tag — kwargs are a mapping or (k=v)
@@ -249,7 +249,7 @@ override semantics.
 
 **A reserved key cannot be written as part of a dotted key.** Reserved keys are
 read while the document is parsed; dotted keys are expanded afterwards. So
-`model._target_: Box` could never become a marker — it used to leave a literal
+`model._target_: Box` could never become a marker — it would leave a literal
 `_target_` key in the loaded config as ordinary data. Write it nested:
 
 ```yaml
@@ -259,7 +259,7 @@ model:                    # write this
 ```
 
 Every *other* key works dotted, including one that merges into a marker written
-above it — which is what made the old failure easy to miss:
+above it — which is why the refused spelling is easy to miss:
 
 ```yaml
 model:
@@ -292,7 +292,8 @@ diff = check("resolved.yaml")      # a committed artefact that drifts fails CI
 ```
 
 (The `hydraide` *command* — `hydraide emit … --output …` / `hydraide check …` —
-ships with the CLI framework built on confluid; confluid ships the functions.)
+ships with confluid's `cli` extra, `pip install 'confluid[cli]'`; see
+[hydraide → The command line](hydraide.md#the-command-line).)
 
 And back: a file in this spelling that you want to *edit* again is converted line
 by line — comments and layout kept — by `confluid.spelling.to_tags`, whose file

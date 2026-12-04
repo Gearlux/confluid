@@ -32,7 +32,7 @@ For each `@configurable` (or registered) instance, `dump()` emits a
 
 Values follow the same rules recursively: a nested configurable dumps as its
 own `_target_:` node, a shared instance reached twice dumps once and is
-referenced (`${ref:...}`), a deferred slot still holding a partial marker dumps
+aliased (a YAML anchor, `&id001` … `*id001`), a deferred slot still holding a partial marker dumps
 as `_partial_: true` — deferred in, deferred out.
 
 **Every value is emitted, including one equal to its default.** That is what

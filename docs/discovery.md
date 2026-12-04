@@ -190,7 +190,8 @@ it, there is nothing a lookup could select on — so that case keeps its last-wr
 behaviour but logs a warning naming both classes. Give one a distinguishing tag, or an
 explicit `name=`.
 
-**Behavioral marks** — stamp-only flags (no registry index; consumers read the class attribute):
+**Behavioral marks** — stamp-only flags (no registry index; consumers read them through
+[`marks()`](#reading-a-classs-marks)):
 
 ```python
 @configurable(category="op", random=True)     # __confluid_random__: non-deterministic output
@@ -209,7 +210,7 @@ class Embedder: ...                           # captured — heavy args aren't k
 class Cache: ...                              # declares NOWHERE is refused, not absorbed
 ```
 
-`constant=True` promises that instances (and their declared `@output` properties) depend only on constructor parameters — no I/O, no record input, no hidden state. Exporters use it to fold a value-producer node into a static config: a graph exporter can hoist the node as a top-level `_target_` entry and rewire consumers via a dotted `${ref:<name>.<output>}` instead of dropping the wired values. Declaring `constant=True` together with `random=True` raises a `ConfigurableDefinitionError` (a `ValueError`).
+`constant=True` promises that instances (and their declared `@output` properties) depend only on constructor parameters — no I/O, no record input, no hidden state. Exporters use it to fold a value-producer node into a static config instead of dropping the wired values. A dotted `${ref:<name>.<output>}` reads an attribute of a built object and is refused (see [`!ref:`](targets.md#ref--shared-instance)). Declaring `constant=True` together with `random=True` raises a `ConfigurableDefinitionError` (a `ValueError`).
 
 `eager=True` declares a plain-constructor class — see [Eager Classes](eager-classes.md). Its runtime effect: `configure()` warns when a constructor-param attribute is set post-construction (the `__init__` work will not re-run). Orthogonal to `random`/`constant`.
 
@@ -227,8 +228,8 @@ Two introspection helpers make the same declaration serve every downstream surfa
   source — form-spec builders and node tooltips both read it.
 - **`sanitize_schema(json_schema)`** downgrades a pydantic-derived JSON Schema
   (`$ref`/`$defs`, nullable `anyOf`, `allOf`, `const`, …) to the OpenAPI-3.0 subset
-  that strict LLM function-calling APIs accept — Google Gemini rejects `$ref`, so a
-  typed `config:` MCP tool is otherwise uncallable there. Run every advertised MCP
+  that strict LLM function-calling APIs accept — an API that rejects `$ref` cannot
+  otherwise call a typed `config:` MCP tool. Run every advertised MCP
   tool schema through it. A definition used more than once is written out once and
   named where it appears again, so the schema's size follows what it defines, not how
   often each definition is used. Pure (stdlib

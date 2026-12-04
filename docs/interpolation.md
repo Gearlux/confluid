@@ -6,8 +6,8 @@
 
 A `${...}` placeholder in a string value is substituted at load time. The name decides the source:
 
-- **Plain name → environment variable** (the historical behaviour): `${HOME}`, `${PORT:8080}` (with an optional `:default`).
-- **Dotted / bracketed name → another config key**, resolved against the config tree with the same path machinery `${ref:}` uses: `${train.dataset}`, `${items[0]}`, `${db.port:5432}`. An int-keyed table is addressable too (`${class_names.1}` on `{1: DJI}` — int key first, digit-string key as the fallback), and a key holding a legal `null` resolves to `None` rather than leaving the literal text.
+- **Plain name → environment variable**: `${HOME}`, `${PORT:8080}` (with an optional `:default`).
+- **Dotted / bracketed name → another config key**, resolved against the config tree with the same path machinery `${ref:}` uses: `${train.dataset}`, `${items[0]}`, `${db.port:5432}`. An int-keyed table is addressable too (`${class_names.1}` on `{1: cat}` — int key first, digit-string key as the fallback), and a key holding a legal `null` resolves to `None` rather than leaving the literal text.
 
 ```yaml
 train:
@@ -20,7 +20,7 @@ epochs:   "${train.epochs}"                                        # whole match
 
 A whole-string match (`"${train.epochs}"`) returns the value with its real type — a container too: `c: ${a.b}` naming a mapping yields that mapping with its own placeholders resolved (a container that reaches itself through the placeholder is a refused cycle). An embedded match substitutes `str(value)` (scalars only — a container stays the literal text). A path that walks INTO a marker (`${model.hidden}` where `model` is a `!class:` node) is refused with the same message `!ref:model.hidden` gets — a marker's kwargs are not addressable by interpolation; reference the whole object with `${ref:model}`. A `:default` on such a placeholder is an authored fallback and still applies. Local (sibling) keys win over global, mirroring `${ref:}`. On a miss the `:default` applies, else the literal `${...}` is left in place; an environment variable SET to the empty string is a hit — `${EMPTY}` is `""` and `${EMPTY}/x` is `/x`, matching the bare `$EMPTY` spelling. Interpolation is a single pass — text a substitution just produced is never re-scanned, so an env value that itself carries `$HOME` or `${...}`-shaped text arrives verbatim. For wiring a live object into another config slot, use `${ref:}` instead.
 
-Because the dispatch is on the name shape, every pre-existing `${VAR}` keeps meaning an environment variable — only names containing a `.` or `[` hit the config tree.
+Because the dispatch is on the name shape, every `${VAR}` means an environment variable — only names containing a `.` or `[` hit the config tree.
 
 ### A fallback may read other placeholders
 
@@ -37,7 +37,7 @@ RUN_DIR=/runs              -> /runs/myproject             (the fallback is never
 RUN_DIR unset, HOME unset  -> ${env:RUN_DIR,${env:HOME}/runs}/myproject   (left as written, never half substituted)
 ```
 
-A fallback holding no `${` ends at its first `}`, as before; a `${ref:...}` in a fallback is refused (a fallback is a value, not an object to share). The single-pass rule holds: a value substituted into a fallback is not scanned again.
+A fallback holding no `${` ends at its first `}`; a `${ref:...}` in a fallback is refused (a fallback is a value, not an object to share). The single-pass rule holds: a value substituted into a fallback is not scanned again.
 
 > **When it runs:** interpolation is pass 6, AFTER dotted-key expansion — a
 > `${a.b}` reads the expanded tree, the same answer the returned document gives —
@@ -53,7 +53,7 @@ A fallback holding no `${` ends at its first `}`, as before; a `${ref:...}` in a
 
 After the `${...}` pass, bare `$IDENTIFIER` occurrences in string values expand as
 **environment variables** (`os.getenv`), so `root: $DATA_ROOT/subdir` behaves exactly
-like `root: ${DATA_ROOT}/subdir` on every entry path — the spelling no longer depends
+like `root: ${DATA_ROOT}/subdir` on every entry path — the spelling does not depend
 on a front-end re-implementing `os.path.expandvars` before handing the file to the loader.
 
 - **Env-only.** There is no dotted config-path form and no `:default` — those
@@ -192,7 +192,7 @@ m: !class:Widget
 
 Two spellings are refused rather than quietly dropped: `include: {path: a.yaml}`
 (the value must be a path or a list of paths) and a non-string entry in the list
-(`include: [a.yaml, 42]`). Both used to consume the directive and splice nothing.
+(`include: [a.yaml, 42]`).
 
 ### Conditional includes
 
@@ -291,7 +291,7 @@ What a held file does, and what stays as it is:
 | **Spelling** | a key matches the path an `include:` resolves to, spelled the same way — resolving follows symlinks but does not change letter case. On a filesystem that ignores case (macOS, Windows by default) `include: prep.steps.yaml` and the key `Prep.steps.yaml` are one file to the disk but two paths here: the include reads the disk file, or, with none on disk, is not found. Spell the key as the include spells the file |
 | **Lifetime** | this call only — and a load run inside it (a `solidify()` that loads a file) sees the same texts; another thread's call sees its own |
 
-`texts=None` (the default) reads every file from disk, exactly as before.
+`texts=None` (the default) reads every file from disk.
 
 ## Runnable example
 

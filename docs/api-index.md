@@ -170,7 +170,7 @@ plugs into the passes, and from the eight names most configs need:
 |---|---|---|
 | `emit(source, *, scopes=None)` | The resolved document for a path or YAML text, as plain YAML — passes 1–7 + the serializer | [hydraide](hydraide.md) |
 | `check(path, *, scopes=None)` | `None` when the file is its own resolution, else a unified diff | [hydraide](hydraide.md) |
-| `hydraide` (console script, `confluid[cli]`) | `hydraide emit CONFIG [--scope DIM=VALUE]… [-o FILE]` / `hydraide check CONFIG` / `hydraide completion bash\|zsh\|fish` — Click, `confluid/cli.py`; `--scope` completes from the document | [hydraide](hydraide.md) → "The command line" |
+| `hydraide` (console script, `confluid[cli]`) | `hydraide emit CONFIG [--scope DIM=VALUE]… [-o FILE]` / `hydraide check CONFIG [--scope DIM=VALUE]…` / `hydraide completion bash\|zsh\|fish` — Click, `confluid/cli.py`; `--scope` completes from the document | [hydraide](hydraide.md) → "The command line" |
 
 ## `confluid.spelling` — the reserved-key spelling → the tag spelling
 

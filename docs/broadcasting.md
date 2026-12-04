@@ -149,7 +149,7 @@ from confluid import NoBroadcast, configurable
 @configurable
 class Transform:
     def __init__(self, name: NoBroadcast[str] = "t", strength: float = 1.0):
-        self.name = name          # a top-level ``name:`` key no longer lands here
+        self.name = name          # a top-level ``name:`` key does not land here
         self.strength = strength  # still broadcastable
 
 @configurable(broadcast=False)     # class-level: NO bare key ever lands
@@ -187,7 +187,7 @@ class Passthrough:
     def __init__(self, **kwargs):   # accept-list unknowable
         self.options = kwargs
 
-# name: "x" / lr: 0.1 / ANY other bare top-level key now lands on Passthrough
+# name: "x" / lr: 0.1 / ANY other bare top-level key lands on Passthrough
 ```
 
 **Where such a key lands follows the addressing**, the same split the two
@@ -264,7 +264,7 @@ keeps `on_cpu` in the accept-list because the body-slot scan reads the
 ```python
 graph = load("""
 on_cpu: true        # a declared name — still cascades in
-batch_size: 32      # aimed at something else — no longer lands
+batch_size: 32      # aimed at something else — does not land
 meter: !class:F1
 """)
 graph["meter"].on_cpu               # True

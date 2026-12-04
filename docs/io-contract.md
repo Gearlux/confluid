@@ -56,7 +56,7 @@ input_specs(Trainer)    # [{'name': 'model', 'required': True, 'nullable': False
   ```
 
   The `Fluid` arm lets the deferred `PartialClass(...)` default type-check under strict
-  mypy (previously this had to be spelled `Mandatory[Union[nn.Module, Fluid]]`
+  mypy (without it the slot would be spelled `Mandatory[Union[nn.Module, Fluid]]`
   by hand), and `Mandatory[Partial[T]]` is the composed form for a required slot
   that must also stay deferred for runtime injection. `NoBroadcast[T]`
   deliberately has **no** `Fluid` arm: it gates broadcasting on generically-named

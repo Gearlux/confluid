@@ -87,7 +87,7 @@ class DataSource:
 
 > **Why recompute by default?** The configuration machinery itself never executes property
 > getters — both `flow()` and `configure()` walk `vars(obj)` (instance attributes only). But
-> *other* `dir()`-based instance walkers do (e.g. `get_hierarchy_from_instance`), and ordinary
+> *other* instance walkers that read with `getattr` do (e.g. `get_hierarchy_from_instance`), and ordinary
 > domain code reads properties after reconfiguration — a
 > *cached* property that derives from a *post-configured* attribute would hand them a frozen
 > pre-configuration value. Recompute unless the work is expensive and its inputs are

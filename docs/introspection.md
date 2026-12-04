@@ -26,8 +26,9 @@ backbones — use one of:
 from confluid import load
 
 # (a) load(until="settled"): broadcast-resolved Fluid MARKERS, nothing instantiated. ${ref:} targets are shared
-#     by identity (a fan-out is one object reached twice); an unresolved reference stays a Reference.
-markers = load("config.yaml", until="settled")        # {key: Target / Partial / Reference marker, ...}
+#     by identity (a fan-out is one object reached twice); a reference to a plain value is inlined, and one that
+#     resolves to nothing is a located ReferenceResolutionError.
+markers = load("config.yaml", until="settled")        # {key: Target / PartialClass marker, ...}
 
 # (b) solidify=False: live-but-inert objects — constructed (cheap, per zero-arg / lazy-init) but the
 #     expensive post-flow solidify() (e.g. building a model backbone) is suppressed for the subtree.
@@ -37,9 +38,9 @@ graph = load(data, solidify=False)   # also load(..., solidify=False) / flow(obj
 Both leave `PartialClass` (`_partial_: true`) slots deferred and default behaviour unchanged (`solidify=True`).
 
 **`load(until="settled")` constructs NOTHING — and no reference can make it.** A structural dotted
-reference (`${ref:cfg.lr}`) stays a `Reference` under `load(until="settled")`, exactly as a plain
-whole-object `${ref:split}` does. An *attribute* reference (`${ref:split.train}` — reading a
-property of the object built at `split`) is refused on this path exactly as it is under
+reference (`${ref:cfg.lr}`) settles to the value it reads under `load(until="settled")`, and a
+whole-object `${ref:split}` to the marker itself — neither builds anything. An *attribute*
+reference (`${ref:split.train}` — reading a property of the object built at `split`) is refused on this path exactly as it is under
 `load()`; the spelling was removed (see [Targets](targets.md#ref--shared-instance)) because
 resolving it meant *building* `split`, and this API promises introspection without
 construction.
