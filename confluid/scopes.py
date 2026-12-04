@@ -290,7 +290,7 @@ def discover_boolean_scopes(config: Any) -> Set[str]:
 
 @dataclass
 class DeclaredScopes:
-    """What a settling document's blocks declare, gathered over EVERY settle pass (architecture §1 amendment).
+    """What a settling document's blocks declare, gathered over EVERY settle pass (architecture §1).
 
     A block's own ``include:`` is opened only once the block is active, so a name the included file declares exists
     only in a later pass; the passes resolve the blocks they walk away, so each is read before it resolves.
@@ -315,7 +315,7 @@ class DeclaredScopes:
 def refuse_undeclared_bare_scopes(
     requested: List[str], declared: DeclaredScopes, aliases: Optional[Dict[str, Any]], source: Optional[str]
 ) -> None:
-    """Refuse a bare activation that switches nothing on (architecture §1 amendment 2026-10-30).
+    """Refuse a bare activation that switches nothing on (architecture §1).
 
     ``--scope vla`` meant ``val`` and ran the document as if no scope were given. A bare name is accepted when the
     document's ``scope_aliases:`` names it, or when it or one of its ancestors (``prod`` for ``prod.gpu``, which

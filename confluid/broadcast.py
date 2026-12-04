@@ -852,7 +852,7 @@ def _cascade_scalar_positions(view: Dict[str, Any]) -> Dict[str, int]:
     """Document position of every scalar a CASCADE could deliver — the ONE candidate set.
 
     Both ordering verdicts read this: the engine's late-keys stamp
-    (:func:`_late_bare_keys_per_slot`) and the configure() scan's beaten set
+    (:func:`_late_bare_keys_per_slot`) and the pass-7 scan's beaten set
     (``_scan_view``'s ``_bare_before``). A BARE top-level key sits at its own
     index; a ``'**'`` rider's scalar contents sit at the RIDER's index — the
     rider is the delivery vehicle, so its position is where its contents
@@ -1276,7 +1276,9 @@ def _settability_target(target: Any) -> Any:
     This is the ONE marker-target normalizer — every "turn ``marker.target``
     into the thing to introspect" site goes through it (the public predicates,
     :func:`merge_bare_pool_into_kwargs`, :func:`_receiver_for_target`, the
-    engine's nested-marker cascade, ``configurator._tune_deferred``). The idiom
+    engine's nested-marker cascade ``engine._resolve_kwarg_value``, which also
+    tunes ``configure()``'s deferred slots, as ``configure()`` settles through
+    pass 7). The idiom
     used to be inlined six ways, and five of the copies degraded a function
     OBJECT target to ``None`` (``resolve_class`` is string/type-only), so a
     ``PartialClass(builder_fn, …)`` slot bypassed the NoBroadcast opt-outs on the
@@ -1977,8 +1979,8 @@ def _broadcast_pool(ctx: Dict[str, Any]) -> Dict[str, Any]:
     """Flatten a context's ``'**'`` entry into the deferred-marker broadcast pool.
 
     The deferred-tuning cascade (:func:`merge_bare_pool_into_kwargs`, fed by
-    the engine's nested-marker loop AND — since the D5-mirror fix, 2026-08-09
-    — ``configure()``'s ``_tune_deferred``) skips dict/list values, so a
+    the engine's nested-marker loop ``engine._resolve_kwarg_value``, which
+    ``configure()`` reaches through pass 7) skips dict/list values, so a
     ``'**'`` glob block at the top level of the view would be invisible to it;
     unroll its non-dict contents at the block's document position, tagged
     BARE — rider contents cascade by definition. (``'*'`` blocks are
@@ -2016,22 +2018,23 @@ def merge_bare_pool_into_kwargs(
 ) -> None:
     """Merge a bare-key pool into a deferred marker's kwargs, IN PLACE — the ONE cascade gate.
 
-    Both paths fill un-ordered marker kwargs from a pool of bare keys: the
-    engine's nested-marker broadcast (``_resolve_kwarg_value``) and
-    ``configure()``'s deferred-slot tuning (``configurator._tune_deferred``).
-    The two used to carry separate copies of the gates and drifted twice —
-    a bare LIST tuned a deferred slot on the configure path only, and the
-    Fluid self-broadcast guard existed on the engine path only (adjudicated
-    2026-08-08 to the engine's stricter gates; pins in
-    ``tests/test_cross_path_pins.py``). This function is the single copy.
+    Both callers fill un-ordered marker kwargs from a pool of bare keys: the
+    engine's nested-marker broadcast (``engine._resolve_kwarg_value``, which
+    also tunes ``configure()``'s deferred slots through pass 7) and the
+    receiver's ``'**'`` rider (:func:`_pop_glob_routing`). Two paths used to
+    carry separate copies of the gates and drifted twice — a bare LIST tuned
+    a deferred slot on the configure path only, and the Fluid self-broadcast
+    guard existed on the engine path only (adjudicated 2026-08-08 to the
+    engine's stricter gates; pins in ``tests/test_cross_path_pins.py``). This function is the single copy.
 
     The gates, in order: container values (dict/list) never cascade; only
     BARE-scoped pool keys apply (a plain-dict pool is all-BARE); ``protected``
     keys are skipped — it carries the CALLER's ordering verdict, because the
     ordering MODELS deliberately differ (the engine passes the marker's
     already-settled keys when ``is_order_resolved``, per-materialize-pass;
-    ``configure()`` passes its call-scoped ``beaten`` set — see
-    docs/architecture.md record 6); the NoBroadcast opt-outs gate like bare
+    the ``'**'`` rider passes the marker's own keys; the call-scoped beaten set
+    of a mapping at a slot, ``beaten_per_slot``, is settled before this gate —
+    see docs/architecture.md §6); the NoBroadcast opt-outs gate like bare
     keys (a ``broadcast=False`` class takes nothing); a Fluid value requires a
     DECLARED key (never the ``**kwargs`` catchall) and a different target
     (``_same_target`` — self-broadcast would loop); a non-Fluid value passes
