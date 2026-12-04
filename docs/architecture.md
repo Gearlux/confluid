@@ -1742,6 +1742,8 @@ Four rulings, each with the measured fact it rests on:
    rewrite, on `load()` and `emit` alike. The one workspace shape rewrote with no engine change:
    the referent's class already had a selector parameter (`split=`), so each view is a marker of
    its own, the recipe anchored and `<<:`-merged, every view `!ref:`-ing the same source.
+   Measured before 2026-08-11, when `load(until="settled")` still built the referent of an attribute reference:
+   3.9 s on a real config whose split scans 37 archives, against a steady-state cost of about 10 ms.
 2. **Tags are the PREFERRED AUTHORING form; plain is the MACHINE form; both are first-class
    input and neither warns.** The two-spellings-one-IR invariant (record 11) gains a third
    witness — hydraide's output is byte-identical whichever spelling produced the document.
@@ -1758,6 +1760,8 @@ Four rulings, each with the measured fact it rests on:
    config={"trainer.model.lr": 0.7})`); a chain of INSTANCE names past the first level
    (`a.b.c.value`) is not a spelling (the load path never had it). Cost: `configure` on the
    2,500-marker benchmark runs the full pass 7 (188 ms vs 163 ms before).
+   Recorded 2026-08-17 on the same benchmark: while construction descended one level only, `load` built none of
+   the 2,500 markers under plain mappings and `configure` walked a tree of unbuilt markers in 12.7 ms.
 4. **Clone is gone** (record 18); a second marker is the one independence spelling, which is
    exactly what the emitted document contains.
 

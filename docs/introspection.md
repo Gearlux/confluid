@@ -42,9 +42,7 @@ whole-object `${ref:split}` does. An *attribute* reference (`${ref:split.train}`
 property of the object built at `split`) is refused on this path exactly as it is under
 `load()`; the spelling was removed (see [Targets](targets.md#ref--shared-instance)) because
 resolving it meant *building* `split`, and this API promises introspection without
-construction. (Before 2026-08-11 that construction ran here too, so "introspection without
-cost" could walk a dataset — 3.9 s on a real config whose split scans 37 archives;
-steady-state cost is now ~10 ms.)
+construction.
 
 ## What a config says about its own settings
 

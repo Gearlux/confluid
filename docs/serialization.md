@@ -210,8 +210,7 @@ if key != last_key:                                   # equal keys: dump() would
 Two equal keys mean the same text, because the dumper itself builds the key: a class's name, a registered
 spelling, a path written as its string and one value held in two places (an anchor in the text) decide the key as
 they decide the text. A key can be held in a set or a dict. It is not text, and it is not kept the same between
-two versions of confluid: where a name must last, keep the text or a hash of it. Measured on 2026-11-29: an object
-of four settings took 72 µs to dump and 23 µs to key, a list of five such objects 273 µs and 67 µs.
+two versions of confluid: where a name must last, keep the text or a hash of it.
 
 ## A graph as a Python script
 

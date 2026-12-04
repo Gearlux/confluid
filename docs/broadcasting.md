@@ -405,7 +405,7 @@ Two points worth knowing:
 
 ## What a mapping at a slot means — decided by what the slot holds
 
-One rule, identical on the load path and under `configure()` (2026-08-13):
+One rule, identical on the load path and under `configure()`:
 
 | The slot currently holds | `engine: {power: 50}` does |
 |---|---|

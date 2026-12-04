@@ -27,14 +27,14 @@ Because the dispatch is on the name shape, every pre-existing `${VAR}` keeps mea
 A `:default` (and the `,fallback` of `${env:NAME,fallback}`) is author text, interpolated like any author string when — and only when — the placeholder misses: its own `${...}` placeholders, nested as deep as written, and bare `$VAR`.
 
 ```yaml
-runs: ${env:RUN_DIR,${env:HOME}/runs}/raidar       # RUN_DIR unset -> /Users/me/runs/raidar
+runs: ${env:RUN_DIR,${env:HOME}/runs}/myproject    # RUN_DIR unset -> /Users/me/runs/myproject
 port: ${env:PORT,${env:DEFAULT_PORT}}              # a fallback that is ONE placeholder keeps its type: 8080
 data: ${env:DATA,${paths.root}/data}               # a config key works the same way
 ```
 
 ```text
-RUN_DIR=/runs              -> /runs/raidar                (the fallback is never read)
-RUN_DIR unset, HOME unset  -> ${env:RUN_DIR,${env:HOME}/runs}/raidar   (left as written, never half substituted)
+RUN_DIR=/runs              -> /runs/myproject             (the fallback is never read)
+RUN_DIR unset, HOME unset  -> ${env:RUN_DIR,${env:HOME}/runs}/myproject   (left as written, never half substituted)
 ```
 
 A fallback holding no `${` ends at its first `}`, as before; a `${ref:...}` in a fallback is refused (a fallback is a value, not an object to share). The single-pass rule holds: a value substituted into a fallback is not scanned again.
@@ -173,14 +173,6 @@ keys above it are overridden by the paste, keys below it override the paste.
   include under the same wrapper key and the same condition, two blocks merge
   their contents (a different condition is a different block and replaces). See
   [Scopes](scopes.md).
-
-> **Changed 2026-08-11.** Previously the directive was lifted out and the whole
-> including file was merged over the result, so its position made no difference
-> and the including file always won — and, because an overridden key kept the
-> *included* file's position, an override written after the include could still
-> lose to an addressed block inside it (the same document written flat gave the
-> opposite answer). If you have a config that relied on the including file
-> winning from a bottom-placed `include:`, move the directive to the top.
 
 ### `include:` works anywhere a mapping does
 
