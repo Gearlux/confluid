@@ -32,7 +32,7 @@ Everything is in `confluid/`. Layering `fluid → state → broadcast → engine
 | `engine` | `flow` / `cast`; `materialize` (passes 7–9) and `settle` (pass 7), the prepared-data entries `load()` calls; `_flow_recursive` (settle), `instantiate` (build) |
 | `loader`, `packages` | YAML parsing and composition (includes, imports, scopes glue) and `load`, which runs passes 1–6; `pkg://<distribution>/<path>` resolution |
 | `registry`, `decorators` | the registry, `register_class`, selectors, `marks`; `@configurable` / `register` |
-| `introspect` | stdlib-only signature and AST scanning: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
+| `introspect` | signature and AST scanning, stdlib + `exceptions` only: `slots`, `init_callable`, `scan_init_body`, `marked_param_names` |
 | `partial`, `mandatory`, `no_broadcast` | the `Partial[T]`, `Mandatory[T]`, `NoBroadcast[T]` annotations |
 | `configurator` | `configure` / `configure_from_file` (objects → document → pass 7 → apply) |
 | `dumper`, `python_dump` | `dump()`, `dump_key()`, `dumpable_kwargs` (the one object→document reconstruction), `to_markers`; `dump_python()` |
@@ -70,11 +70,11 @@ Each is a record of `docs/architecture.md`, by number.
 - Introspection and schemas: §12 one slot enumeration · §26 an annotation is a type or `Any` · §28 an accepted string
   reaches the object as its value · §29 a class met again is a forward reference · §34 the instance walk writes the
   path grammar · §35 notes are read from text · §39 an advertised schema writes a definition once · §40 the schema
-  mirror builds for every legal signature.
+  mirror builds for every legal signature · §42 a source file rewritten after its import is refused by name.
 - Dumping: §41 a dump writes every value · §23 a registrable document spelling · §32 the graph as a Python script ·
   §36 `dump(defaults=True)` · §38 the dump key.
 - Registry and surface: §4 a name may map to several classes · §10 unexercised surface is kept until 1.0 · §37 go to
-  definition.
+  definition · §43 go to definition finds a class by name in its file as it reads now.
 
 ## Rules
 
@@ -137,6 +137,12 @@ Each is a record of `docs/architecture.md`, by number.
   `tests/test_introspection_agreement.py`, `tests/test_introspect.py`).
 - **`introspect.init_callable(target)` answers whose signature governs the call;** never read `target.__init__` (a
   function's is `object.__init__`, which accepts everything) (`tests/test_callable_target.py`).
+- **A source file rewritten after its import is refused, never read:** `introspect._source_text` is the one
+  `getsource` of a constructor; a file that no longer defines the code object's name, in classes of its names (or
+  outside every class: a patched-on function), on `co_firstlineno` raises `SourceChangedError` with `file:line`. Never
+  judge by the read text alone, and never turn it into "no body slots" (§42,
+  `tests/test_introspect.py::test_a_source_rewritten_since_its_import_is_refused_by_name`,
+  `::test_an_unchanged_file_is_never_called_changed`).
 - **An annotation is a type or `Any`, never text:** `introspect.resolve_string_annotation` is the one resolver for
   quoted annotations and PEP 563 (§26).
 - **Annotation markers:** `Partial[T]` and `Mandatory[T]` are `Annotated[Union[T, Fluid], marker]`, `NoBroadcast[T]`
@@ -243,6 +249,12 @@ Each is a record of `docs/architecture.md`, by number.
 - `import:` is honoured in every mapping position; a failed import warns for any `Exception` (`tests/test_loader.py`).
 - **Go to definition (`confluid.locate`) imports nothing on its `locate` path;** only `resolve_target` imports, and
   an include goes through `resolve_config_path` (§37, `tests/test_locate.py`).
+- **`resolve_target` answers a definition found BY NAME in the file as it reads now,** never `inspect`'s recorded
+  line (the helper outlives edits); a method gone from its class never answers a same-named function; a class renamed
+  at run time is found through its own methods, never by what stands on its old line (§43,
+  `tests/test_locate.py::test_a_definition_is_found_in_the_file_as_it_is_now`,
+  `::test_a_removed_method_never_answers_a_function_of_the_same_name`,
+  `::test_a_class_renamed_at_run_time_is_found_through_its_methods`).
 
 ### Scopes (`docs/scopes.md`)
 

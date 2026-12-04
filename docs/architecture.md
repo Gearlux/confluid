@@ -3287,3 +3287,96 @@ print(dump(Step()))
 
 **What you may change.** How a value is spelled (record 23), and which defaults a marker's dump may add (record
 36). Not the rule that a value equal to its default is written, nor the registry as the source of a class's name.
+
+## 42. A source file rewritten after its import is refused by name (2026-12-03)
+
+**Context.** The body slots of a class are read with `inspect.getsource`, which opens the file on disk at the line
+the LOADED code was compiled from. A test run of a consuming project ran while three source files of an editable
+install were rewritten: 19 tests failed with `does not build: TokenError: ('unterminated string literal (detected
+at line 73)', (73, 66))`, which names no file. The same stale read is quieter when the line lands elsewhere.
+Measured with a three-line class rewritten after its import: lines ending inside a string raised `TokenError`; lines
+of other code, or a file now shorter than the constructor's line, gave NO body slots; another function landing on
+the line gave THAT function's attributes as the constructor's slots.
+
+**Decision.** `introspect._source_text` is the one read, for the scan and for `init_source_available`. Where the
+function's file exists, its present text is parsed (once per version `linecache` holds) and must define a function
+of the code object's name, inside classes of its names, starting on `co_firstlineno`; else `SourceChangedError`
+names `file:line`. Whether the read itself raised is not what decides: a read that fails over a text still holding
+the definition is "no source". Functions around the class are not compared, since a `global` declaration drops them
+from a code object's name. A definition outside every class is accepted under the code object's bare name, since a
+function patched onto a class takes the class's name there (measured: fastai's `@patch def __init__` on
+`pandas.DataFrame` was refused without this). A lambda has no `def` to look for. A file that is gone stays "no
+source".
+
+Looking only at the text read was not enough: measured over three rewritten modules, constructors that landed on
+ANOTHER class's `__init__` read as their own.
+
+An EMPTY file has lost the definition although before Python 3.13 `linecache` answers no lines for it (measured:
+3.12.13 `[]`, 3.13.14 `['\n']`); a file with content that cannot be decoded is "no source".
+
+**Consequences.** A long-running process whose files changed says so and what to do, where it either failed with a
+tokenizer's words or went on with settings it had read from other code. Nothing is reloaded or retried. Not seen: a
+rewrite that leaves the same method of a same-named class (or a function of that name outside any class) starting on
+the line, whatever it changed in the body or after it; the file is then read as it is. Every file holding a scanned
+constructor is parsed once more. The error is not cached, so every read of a stale class raises again.
+
+**Example.**
+
+```python
+scan_init_body(Run.__init__)   # runs.py edited above Run since the import
+# SourceChangedError: …/runs.py:214: Run.__init__ is no longer there: the file changed after it was imported.
+#                     Restart the process to load the file as it is now.
+```
+
+**What you may change.** The words of the message. Not the refusal itself: "no body slots" for a stale file drops
+settings without a word.
+
+## 43. Go to definition finds a class by name in its file as it reads now (2026-12-03)
+
+**Context.** `resolve_target` (§37) asked `inspect` where a registered class or function is, and `inspect` answers
+from the line recorded when the module was imported. The editor's helper lives for the whole window, so every edit
+made after the first lookup is made under it. Measured on Python 3.13.14 against a running `--serve`, the class's
+file edited between two requests: two lines added above, another class added above, or a docstring grown over the old
+line gave a WRONG line (`LR = 0.1`, `class Callback:`); an old line that now closed a docstring gave `TokenError:
+('EOF in multi-line string', (1, 1))`; a renamed class answered whatever now stood on the line; a file grown shorter
+said "has no source file". Python 3.12 looks a CLASS up by name and a function by line.
+
+**Decision.** `resolve_target` reads the file's current lines and finds the definition by name with `ast`
+(`introspect.walk_definitions`, the walk §42 uses): a function by the name its code was compiled under
+(`co_qualname`, so a reassigned `__qualname__` does not hide it), a class by `__qualname__`. The recorded line only
+chooses between several definitions of one name. Names that are not as written: a `global` declaration drops the
+functions around one; a function patched onto a class takes the class's name in its code object — accepted as a
+function outside every class, and only where the file defines no such class, so a method taken out of its class never
+answers a function that shares its name; a class renamed at run time, or given a `__module__` of another file, is
+found through its own methods, whose code names the statement and file they were compiled in (only methods below the
+recorded line, and all agreeing, so a borrowed method leads nowhere). A lambda has no name: its recorded line, while
+that holds a `lambda`. A file that does not parse (half typed) answers only a header written exactly once in it. No
+definition → no target, and the reason names both causes it cannot tell apart (the file changed, or the name was set
+at run time); a class carrying no recorded line (before 3.13, or made without a `class` statement) reads "has no
+source file".
+
+The run-time names were found by comparing the new lookup with `inspect`'s over unchanged files: finding by name alone
+lost factory-made classes renamed after their `class` statement (`torch`'s `OpaqueUnaryFn_sqrt`, `mlflow`'s artifact
+sources), which `inspect` had placed.
+
+Rejected: refusing as the constructor scan does (§42) and asking for a restart. A restart imports every entry point
+again (73 s in the environment measured for §37), and going to a definition wants the file as it is, where reading a
+constructor's body has to match the code that is loaded.
+
+**Consequences.** An edit above, or a move within the file, is followed without a restart. Not followed: a definition
+moved to ANOTHER file while the helper runs, and, of several definitions sharing one name, the one nearest the
+recorded line is taken. Each lookup parses one file.
+
+**Example.**
+
+```python
+resolve_target("Trainer")     # Resolution(Location(".../trainers.py", 41), None)
+# two lines are added above `class Trainer`, the process keeps running
+resolve_target("Trainer")     # Resolution(Location(".../trainers.py", 43), None)
+# the class is renamed
+resolve_target("Trainer")     # Resolution(None, "'Trainer' is not defined in .../trainers.py by that name: the file
+#                               changed after it was imported, or the name was set at run time. ...")
+```
+
+**What you may change.** The words of the reasons; more ways to recognise a definition, each with its test and with
+the removed-method pin still passing. Do not go back to the recorded line as the answer.

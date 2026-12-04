@@ -26,16 +26,19 @@ import contextlib
 import importlib
 import inspect
 import json
+import linecache
 import os
 import re
 import sys
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import CodeType
 from typing import IO, Any, Container, Dict, Iterator, List, Literal, Optional, Sequence, Set, Tuple, Union
 
 import yaml
 
 from confluid.exceptions import ConfluidError
+from confluid.introspect import DefinitionNode, definition_start, outermost_name, walk_definitions
 from confluid.keys import TARGET_KEY
 from confluid.loader import resolve_config_path
 from confluid.packages import is_package_reference, resolve_package_reference
@@ -60,8 +63,6 @@ _CONFIG_SUFFIXES = (".yaml", ".yml")
 _STR_TAG = "tag:yaml.org,2002:str"
 #: A target as a tag or ``_target_`` writes it: the dotted name, then an optional ``@axis=value`` selector.
 _TARGET = re.compile(r"[A-Za-z_][\w.]*(?:@[^\s(){}\[\],]*)?")
-#: The line of a definition, below its decorators.
-_DEFINITION = re.compile(r"\s*(?:async\s+def|def|class)\s")
 #: One mention as the text reading finds it: ``(kind, name, line, start, stop)``, columns in characters.
 _Found = Tuple[_FoundKind, str, int, int, int]
 #: How many ``from … import Name`` re-exports are followed to the module defining a class.
@@ -162,6 +163,9 @@ def resolve_target(name: str, imports: Sequence[str] = ()) -> Resolution:
     (:func:`confluid.resolve_class`, which also imports a dotted path's module). A name two registered classes share
     is ambiguous and answers nothing, with the registry's own message.
 
+    A class or function is found by name in its file as the file reads NOW, so an edit made while this process runs
+    moves the answer with it; a definition the file no longer holds says so.
+
     Args:
         name: The target as written (``Trainer``, ``Trainer@task=detection``, ``pkg.mod.Class``).
         imports: Modules to import first — the document's ``import:`` entries.
@@ -187,14 +191,137 @@ def resolve_target(name: str, imports: Sequence[str] = ()) -> Resolution:
     target = inspect.unwrap(found)
     try:
         file = inspect.getsourcefile(target)
-        lines, first = inspect.getsourcelines(target)
-    except (OSError, TypeError):  # a built-in, or a class whose source is not on disk
+    except (OSError, TypeError):  # a built-in, or a class of no module
         file = None
-    if file is None:
-        return Resolution(None, f"{name!r} is {getattr(target, '__qualname__', target)!r}, which has no source file")
-    # The source starts at the first decorator; the definition is the `class` / `def` line, as the source reading finds.
-    offset = next((i for i, text in enumerate(lines) if _DEFINITION.match(text)), 0)
-    return Resolution(Location(str(Path(file).resolve()), max(first - 1, 0) + offset))
+    lines = _current_lines(file, target) if file is not None else []
+    if file is None or not lines:
+        return _sourceless(name, target)
+    return _defined_now(name, target, file, lines)
+
+
+def _current_lines(file: str, target: Any) -> List[str]:
+    """``file``'s lines as it holds them NOW, read as :mod:`inspect` reads them (a module's loader included); empty
+    when there is nothing to read."""
+    linecache.checkcache(file)
+    module = inspect.getmodule(target, file)
+    return linecache.getlines(file, module.__dict__ if module is not None else None)
+
+
+def _sourceless(name: str, target: Any) -> Resolution:
+    return Resolution(None, f"{name!r} is {getattr(target, '__qualname__', target)!r}, which has no source file")
+
+
+def _defined_now(name: str, target: Any, file: str, lines: List[str]) -> Resolution:
+    """Where ``file``, as ``lines`` hold it now, defines ``target``.
+
+    Found by NAME: the line :mod:`inspect` would answer is the one the loaded code was compiled from, and after an
+    edit it holds something else — while this process, an editor's helper, keeps running. That recorded line only
+    chooses between several definitions of one name.
+    """
+    code = _code_of(target)
+    # ``None`` for a class before Python 3.13, and for a class made without a ``class`` statement.
+    recorded: Optional[int] = code.co_firstlineno if code is not None else vars(target).get("__firstlineno__")
+    path = str(Path(file).resolve())
+    missing = Resolution(
+        None,
+        f"{name!r} is not defined in {file} by that name: the file changed after it was imported, or the name was set "
+        "at run time. Restart the process to load a changed file as it is now.",
+    )
+    if code is not None and not code.co_name.isidentifier():  # a lambda has no name to find it by
+        index = code.co_firstlineno - 1
+        held = index < len(lines) and "lambda" in lines[index]
+        return Resolution(Location(path, index)) if held else missing
+    try:
+        tree = ast.parse("".join(lines))
+    except (SyntaxError, ValueError):  # half typed: only a definition the text holds once is unmistakable
+        keyword, simple = ("class", target.__name__) if code is None else (r"(?:async\s+)?def", code.co_name)
+        header = re.compile(rf"\s*{keyword}\s+{re.escape(simple)}\b")
+        matches = [index for index, line in enumerate(lines) if header.match(line)]
+        if len(matches) == 1:
+            return Resolution(Location(path, matches[0]))
+        return Resolution(None, f"{name!r} cannot be found in {file}: the file does not parse")
+    candidates = _candidates(tree, target)
+    if candidates:
+        nearest = min(candidates, key=lambda node: abs(definition_start(node) - (recorded or 0)))
+        return Resolution(Location(path, nearest.lineno - 1))  # the `class` / `def` line, below the decorators
+    if code is not None:
+        return missing
+    if recorded is None:  # nothing says a ``class`` statement ever made it
+        return _sourceless(name, target)
+    written = _statement_of_methods(target, recorded)
+    return Resolution(written) if written is not None else missing
+
+
+def _statement_of_methods(cls: type, recorded: int) -> Optional[Location]:
+    """The ``class`` statement ``cls``'s own methods were compiled in, for a class its name or module no longer leads
+    to: one renamed at run time (``cls.__qualname__ = …``) or handed another ``__module__`` still has methods whose
+    code says where they were written. ``recorded`` is the line of the statement as imported.
+
+    Only methods compiled BELOW that line count (a method borrowed from an earlier class is not the class's text), and
+    all of them must name one class: else None.
+    """
+    written: Set[Tuple[str, str]] = set()
+    owners: Dict[Tuple[str, str], Any] = {}
+    for value in vars(cls).values():
+        if isinstance(value, (staticmethod, classmethod)):
+            value = value.__func__
+        elif isinstance(value, property):
+            value = value.fget
+        if not inspect.isfunction(value):
+            continue
+        function = inspect.unwrap(value)
+        code = getattr(function, "__code__", None)
+        if code is None or code.co_firstlineno <= recorded:
+            continue
+        owner = outermost_name(code.co_qualname).rpartition(".")[0]
+        if owner:
+            written.add((code.co_filename, owner))
+            owners[(code.co_filename, owner)] = function
+    found: List[Location] = []
+    for file, owner in written:
+        lines = _current_lines(file, owners[(file, owner)])
+        try:
+            tree = ast.parse("".join(lines))
+        except (SyntaxError, ValueError):
+            continue
+        statements = [
+            node
+            for known, node in walk_definitions(tree)
+            if isinstance(node, ast.ClassDef) and outermost_name(known) == owner
+        ]
+        if statements:
+            nearest = min(statements, key=lambda node: abs(definition_start(node) - recorded))
+            found.append(Location(str(Path(file).resolve()), nearest.lineno - 1))
+    return found[0] if len(found) == 1 else None
+
+
+def _code_of(target: Any) -> Optional[CodeType]:
+    """A function's code object; None for a class — even one with a ``__code__`` of its own (wrapt's proxies)."""
+    return None if inspect.isclass(target) else getattr(target, "__code__", None)
+
+
+def _candidates(tree: ast.Module, target: Any) -> List[DefinitionNode]:
+    """The definitions in ``tree`` that can be ``target``: a function by the name its code was compiled under (its
+    ``__qualname__`` may have been reassigned since), a class by its ``__qualname__``."""
+    code = _code_of(target)
+    qualname: str = code.co_qualname if code is not None else target.__qualname__
+    found = list(walk_definitions(tree))
+    same_kind = [(known, node) for known, node in found if isinstance(node, ast.ClassDef) == (code is None)]
+    exact = [node for known, node in same_kind if known == qualname]
+    if exact:
+        return exact
+    # A ``global`` declaration drops the functions around a name.
+    wanted = outermost_name(qualname)
+    outer = [node for known, node in same_kind if outermost_name(known) == wanted]
+    if outer or code is None:
+        return outer
+    # A function patched onto a class takes the class's name in its code object too (fastai's ``@patch``): its text
+    # is a function outside every class. Only where the file defines no such class — a method taken out of a class
+    # it does define is gone, whatever else shares its name.
+    owner = wanted.rpartition(".")[0]
+    if not owner or any(isinstance(node, ast.ClassDef) and outermost_name(known) == owner for known, node in found):
+        return []
+    return [node for known, node in same_kind if outermost_name(known) == code.co_name]
 
 
 def serve(stdin: IO[str], stdout: IO[str]) -> None:

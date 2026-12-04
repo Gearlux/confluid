@@ -23,7 +23,9 @@
     "go to definition"
   ],
   "activationEvents": [
-    "onLanguage:yaml"
+    "onLanguage:yaml",
+    "onCommand:confluid.openInStreamStudio",
+    "onCommand:confluid.openInStreamStudioBrowser"
   ],
   "main": "./out/extension.js",
   "contributes": {
@@ -34,6 +36,18 @@
           "type": "string",
           "default": "",
           "markdownDescription": "The Python that has confluid installed. Empty: the nearest `.venv` above the config file, else `python3` on the `PATH`."
+        },
+        "confluid.streamstudio.openIn": {
+          "type": "string",
+          "enum": ["vscode", "browser"],
+          "enumDescriptions": ["In VS Code's Simple Browser, beside the YAML", "In a web browser: the system's default one, or the one Browser names"],
+          "default": "vscode",
+          "markdownDescription": "Where **Confluid: Open in StreamStudio** shows the editor."
+        },
+        "confluid.streamstudio.browser": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "The browser StreamStudio opens in when `#confluid.streamstudio.openIn#` is `browser`. Empty: the system's default browser. On macOS an application's name or path (`Google Chrome`, `Firefox`, `Safari`); elsewhere the command that starts it (`firefox`, `google-chrome`, the path to `chrome.exe`)."
         }
       }
     },
@@ -41,8 +55,41 @@
       {
         "command": "confluid.restartHelper",
         "title": "Confluid: Restart the Helper"
+      },
+      {
+        "command": "confluid.openInStreamStudio",
+        "title": "Open in StreamStudio",
+        "category": "Confluid",
+        "icon": "$(type-hierarchy)"
+      },
+      {
+        "command": "confluid.openInStreamStudioBrowser",
+        "title": "Open in StreamStudio (browser)",
+        "category": "Confluid",
+        "icon": "$(globe)"
       }
-    ]
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml" }
+      ],
+      "editor/title": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" }
+      ],
+      "editor/title/context": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml", "group": "navigation" }
+      ],
+      "editor/context": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml", "group": "navigation" }
+      ],
+      "explorer/context": [
+        { "command": "confluid.openInStreamStudio", "when": "resourceLangId == yaml", "group": "navigation" },
+        { "command": "confluid.openInStreamStudioBrowser", "when": "resourceLangId == yaml", "group": "navigation" }
+      ]
+    }
   },
   "scripts": {
     "compile": "tsc -p .",

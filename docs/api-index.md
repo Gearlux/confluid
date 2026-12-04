@@ -159,6 +159,7 @@ plugs into the passes, and from the eight names most configs need:
 | `ValidationModeError` | An invalid validation-mode value |
 | `ScopeError` | See Scopes above |
 | `IntrospectionError` | A signature/docstring scan failure (also a `TypeError`) |
+| `SourceChangedError` | A source file changed after its import, so a constructor cannot be read (also a `RuntimeError`) |
 | `PythonDumpError` | `dump_python` met a value no script can build (also a `ValueError`) |
 | `WorkspaceEnvError` | A workspace-env loading failure (also a `RuntimeError`) |
 | `format_yaml_loc` | The `file:line` suffix helper error messages use |
