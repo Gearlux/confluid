@@ -8,6 +8,11 @@ All notable changes to confluid are documented here. The format follows
 
 ### Fixed
 
+- **Rust: a class no registry holds is refused in Python's words, at the marker's tag.** `Cannot resolve class:
+  pkg.Typo at pipeline.yaml:3:9`: the Rust crate quoted the name, put a selector's detail before the place and wrote it
+  in Rust's quotes, and placed a marker where its mapping starts — after the `{` of `op: !class:pkg.Typo {}`, on the
+  next line for a block marker. A tagged or anchored node is now placed at its anchor, else its tag, as PyYAML places
+  it (`rust/confluid/tests/unknown_class_location.rs`).
 - **A source file rewritten after its import is refused by name** (`SourceChangedError`, a `RuntimeError`):
   `…/runs.py:214: Run.__init__ is no longer there: the file changed after it was imported. Restart the process to
   load the file as it is now.` A constructor's body is read from its file at the line the loaded code names, so a

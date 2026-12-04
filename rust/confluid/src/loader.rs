@@ -12,7 +12,7 @@ use std::sync::{Arc, RwLock};
 use indexmap::IndexMap;
 use loggair::get_logger;
 use regex::Regex;
-use saphyr_parser::{Event, Parser, ScalarStyle, Span};
+use saphyr_parser::{Event, Marker, Parser, ScalarStyle, Span};
 
 use crate::engine::{materialize, settle};
 use crate::error::{ConfluidError, YamlLoc};
@@ -470,6 +470,8 @@ fn parse_yaml_events_to_ast(
         }
     }
 
+    place_at_properties(text, &mut events);
+
     let mut idx = 0usize;
     while idx < events.len() {
         match events[idx].0 {
@@ -557,6 +559,74 @@ fn parse_yaml_events_to_ast(
 
     let root = build_node(&events, &mut idx, &file, &mut anchors)?;
     Ok((Some(root), anchors))
+}
+
+/// Place every tagged or anchored node where its first property — its anchor, else its tag — is
+/// written, as PyYAML's `start_mark` does. The parser places a block mapping at its first key, a
+/// flow collection after its opening bracket and a tagged empty scalar at the next token, so an
+/// error about `op: !class:Typo {}` named the column after `{` instead of the tag's.
+fn place_at_properties(text: &str, events: &mut [(Event<'_>, Span)]) {
+    let chars: Vec<char> = text.chars().collect();
+    for (event, span) in events.iter_mut() {
+        let (anchored, tag, opens) = match event {
+            Event::Scalar(_, _, anchor, tag) => (*anchor != 0, tag.as_ref(), false),
+            Event::MappingStart(anchor, tag) | Event::SequenceStart(anchor, tag) => {
+                (*anchor != 0, tag.as_ref(), true)
+            }
+            _ => continue,
+        };
+        let suffix = tag.map(|tag| tag.suffix.as_str());
+        if !anchored && suffix.is_none() {
+            continue;
+        }
+        if let Some(at) = properties_start(&chars, span.start.index(), suffix, anchored, opens) {
+            let line = 1 + chars[..at].iter().filter(|ch| **ch == '\n').count();
+            let line_start = chars[..at]
+                .iter()
+                .rposition(|ch| *ch == '\n')
+                .map_or(0, |newline| newline + 1);
+            span.start = Marker::new(at, line, at - line_start);
+        }
+    }
+}
+
+/// The char index where a node's properties start: walking back from where the parser placed
+/// the node, over whitespace (and a flow collection's opening bracket), the tag ending in
+/// `suffix`, then the anchor. `None` when the text before is not those properties.
+fn properties_start(
+    chars: &[char],
+    start: usize,
+    suffix: Option<&str>,
+    anchored: bool,
+    opens: bool,
+) -> Option<usize> {
+    let mut at = start.min(chars.len());
+    if opens && at > 0 && matches!(chars[at - 1], '{' | '[') {
+        at -= 1;
+    }
+    let (mut want_tag, mut want_anchor, mut found) = (suffix, anchored, None);
+    loop {
+        let mut end = at;
+        while end > 0 && chars[end - 1].is_whitespace() {
+            end -= 1;
+        }
+        let mut begin = end;
+        while begin > 0 && !chars[begin - 1].is_whitespace() {
+            begin -= 1;
+        }
+        let token: String = chars[begin..end].iter().collect();
+        let is_tag = want_tag.is_some_and(|s| token.starts_with('!') && token.ends_with(s));
+        let is_anchor = want_anchor && token.len() > 1 && token.starts_with('&');
+        if is_tag {
+            want_tag = None;
+        } else if is_anchor {
+            want_anchor = false;
+        } else {
+            return found;
+        }
+        found = Some(begin);
+        at = begin;
+    }
 }
 
 fn is_merge_key_ast(node: &YamlAst) -> bool {

@@ -149,9 +149,35 @@ fn selector_detail(spec: &str, ctx: Option<&Value>) -> String {
     };
     let shown: Vec<String> = resolved
         .iter()
-        .map(|(axis, val)| format!("{axis}={val:?}"))
+        .map(|(axis, val)| format!("{axis}={}", py_repr(val)))
         .collect();
-    format!(" — no class named {name:?} with {} is registered", shown.join(", "))
+    format!(
+        " — no class named {} with {} is registered",
+        py_repr(&name),
+        shown.join(", ")
+    )
+}
+
+/// `text` as Python's `repr()` writes a string: single quotes, double ones when it holds a `'`.
+fn py_repr(text: &str) -> String {
+    let quote = if text.contains('\'') && !text.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut out = String::from(quote);
+    for ch in text.chars() {
+        match ch {
+            '\\' => out.push_str("\\\\"),
+            c if c == quote => {
+                out.push('\\');
+                out.push(c);
+            }
+            c => out.push(c),
+        }
+    }
+    out.push(quote);
+    out
 }
 
 fn verify_target_resolvable(marker: &SharedTarget) -> Result<RegistryEntry, ConfluidError> {
@@ -164,11 +190,11 @@ fn verify_target_resolvable(marker: &SharedTarget) -> Result<RegistryEntry, Conf
         Some(entry) => Ok(entry),
         None => {
             let detail = selector_detail(&target_str, ctx.as_deref());
+            // Python's order: the name, its place, then why a selector found nothing.
+            let named =
+                crate::error::with_loc(format!("Cannot resolve class: {target_str}"), loc.as_ref());
             Err(ConfluidError::UnknownClass {
-                message: crate::error::with_loc(
-                    format!("Cannot resolve class: '{target_str}'{detail}"),
-                    loc.as_ref(),
-                ),
+                message: format!("{named}{detail}"),
                 loc,
             })
         }

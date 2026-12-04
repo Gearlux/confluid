@@ -157,7 +157,7 @@ impl ConfluidError {
     /// Construct an `UnknownClass` error with optional YAML location.
     pub fn unknown_class(name: &str, loc: Option<&YamlLoc>) -> Self {
         Self::UnknownClass {
-            message: with_loc(format!("Cannot resolve class: '{name}'"), loc),
+            message: with_loc(format!("Cannot resolve class: {name}"), loc),
             loc: loc.cloned(),
         }
     }
