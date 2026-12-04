@@ -492,6 +492,21 @@ confluid-bake mypackage otherpackage        # == python -m confluid.bake ...
 confluid-bake mypackage --check             # CI drift guard: exit 1 if stale
 ```
 
+`confluid-bake` is installed with confluid; it needs no extra.
+
+| argument | meaning |
+| --- | --- |
+| `packages` | one or more importable package names to scan; each gets its own `<package>/_confluid_baked.py` |
+| `--check` | write nothing; compare each package's table with what a bake would write, and exit 1 when one differs |
+
+It prints one line per package, ending in `[updated]`, `[up to date]`, or with `--check` `[STALE]`:
+
+```
+mypackage: 36 classes -> /src/mypackage/_confluid_baked.py [updated]
+```
+
+A package with no table yet is stale under `--check`. The exit code is 0 otherwise.
+
 At runtime the engine unions three sources — `live scan ∪ declared ∪ baked` —
 consulting the baked table per MRO class only when the live scan finds nothing,
 so a dev checkout is always governed by fresh source and the baked table
