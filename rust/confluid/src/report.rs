@@ -177,9 +177,15 @@ impl ConfigurationReport {
         }
         let mut sections = Vec::new();
         for entry in matches {
-            let mut lines = vec![format!("{} on {} = {}", entry.key, entry.target, entry.value)];
+            let mut lines = vec![format!(
+                "{} on {} = {}",
+                entry.key, entry.target, entry.value
+            )];
             if entry.contest.is_empty() {
-                lines.push(format!("  ✓ {:<18} {:<12} applied", entry.origin, entry.value));
+                lines.push(format!(
+                    "  ✓ {:<18} {:<12} applied",
+                    entry.origin, entry.value
+                ));
             } else {
                 let last_idx = entry.contest.len() - 1;
                 for (i, c) in entry.contest.iter().enumerate() {

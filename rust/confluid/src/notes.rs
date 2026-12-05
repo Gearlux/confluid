@@ -104,7 +104,8 @@ fn compose_note_ast(text: &str) -> Result<Option<NoteAst>, ConfluidError> {
     let mut parser = Parser::new_from_str(text).keep_tags(true);
     let mut events: Vec<(Event<'_>, Span)> = Vec::new();
     for ev in &mut parser {
-        let pair = ev.map_err(|e| ConfluidError::config(format!("YAML syntax error: {e}"), None))?;
+        let pair =
+            ev.map_err(|e| ConfluidError::config(format!("YAML syntax error: {e}"), None))?;
         events.push(pair);
     }
     let mut idx = 0usize;
@@ -126,7 +127,9 @@ fn compose_note_ast(text: &str) -> Result<Option<NoteAst>, ConfluidError> {
         match ev {
             Event::Scalar(val, _, _, tag_opt) => NoteAst::Scalar {
                 text: val.to_string(),
-                tag: tag_opt.as_ref().map(|t| format!("{}{}", t.handle, t.suffix)),
+                tag: tag_opt
+                    .as_ref()
+                    .map(|t| format!("{}{}", t.handle, t.suffix)),
                 start_line,
                 end_col,
             },
@@ -137,7 +140,9 @@ fn compose_note_ast(text: &str) -> Result<Option<NoteAst>, ConfluidError> {
                 end_col,
             },
             Event::SequenceStart(_, tag_opt) => {
-                let tag = tag_opt.as_ref().map(|t| format!("{}{}", t.handle, t.suffix));
+                let tag = tag_opt
+                    .as_ref()
+                    .map(|t| format!("{}{}", t.handle, t.suffix));
                 let mut items = Vec::new();
                 while *idx < events.len() && !matches!(events[*idx].0, Event::SequenceEnd) {
                     items.push(build(events, idx));
@@ -157,7 +162,9 @@ fn compose_note_ast(text: &str) -> Result<Option<NoteAst>, ConfluidError> {
                 }
             }
             Event::MappingStart(_, tag_opt) => {
-                let tag = tag_opt.as_ref().map(|t| format!("{}{}", t.handle, t.suffix));
+                let tag = tag_opt
+                    .as_ref()
+                    .map(|t| format!("{}{}", t.handle, t.suffix));
                 let mut entries = Vec::new();
                 while *idx < events.len() && !matches!(events[*idx].0, Event::MappingEnd) {
                     let k = build(events, idx);
@@ -298,7 +305,12 @@ fn comment_of(lines: &[&str], node: &NoteAst) -> String {
     let Some(col) = trailing_column(line, node.end_col()) else {
         return String::new();
     };
-    let tail_first: String = line.chars().skip(col + 1).collect::<String>().trim().to_string();
+    let tail_first: String = line
+        .chars()
+        .skip(col + 1)
+        .collect::<String>()
+        .trim()
+        .to_string();
     let mut parts = Vec::new();
     if !tail_first.is_empty() {
         parts.push(tail_first);
@@ -322,31 +334,31 @@ fn scope_of_ast(node: &NoteAst) -> Option<(String, bool)> {
     }
     if let NoteAst::Map { entries, .. } = node {
         for (k, v) in entries {
-            if let NoteAst::Scalar { text, .. } = k
-                && (text == SCOPE_KEY || text == NOTSCOPE_KEY)
-            {
-                let act = match v {
-                    NoteAst::Map { entries: dims, .. } => dims
-                        .iter()
-                        .filter_map(|(dk, dv)| {
-                            let NoteAst::Scalar { text: dname, .. } = dk else {
-                                return None;
-                            };
-                            match dv {
-                                NoteAst::Scalar { text: dval, .. }
-                                    if !dval.is_empty() && dval != "~" && dval != "null" =>
-                                {
-                                    Some(format!("{dname}={dval}"))
+            if let NoteAst::Scalar { text, .. } = k {
+                if text == SCOPE_KEY || text == NOTSCOPE_KEY {
+                    let act = match v {
+                        NoteAst::Map { entries: dims, .. } => dims
+                            .iter()
+                            .filter_map(|(dk, dv)| {
+                                let NoteAst::Scalar { text: dname, .. } = dk else {
+                                    return None;
+                                };
+                                match dv {
+                                    NoteAst::Scalar { text: dval, .. }
+                                        if !dval.is_empty() && dval != "~" && dval != "null" =>
+                                    {
+                                        Some(format!("{dname}={dval}"))
+                                    }
+                                    _ => Some(dname.clone()),
                                 }
-                                _ => Some(dname.clone()),
-                            }
-                        })
-                        .collect::<Vec<_>>()
-                        .join(","),
-                    NoteAst::Scalar { text: s, .. } => s.clone(),
-                    _ => String::new(),
-                };
-                return Some((act, text == NOTSCOPE_KEY));
+                            })
+                            .collect::<Vec<_>>()
+                            .join(","),
+                        NoteAst::Scalar { text: s, .. } => s.clone(),
+                        _ => String::new(),
+                    };
+                    return Some((act, text == NOTSCOPE_KEY));
+                }
             }
         }
     }
@@ -363,10 +375,10 @@ fn class_of_ast(node: &NoteAst) -> Option<String> {
     }
     if let NoteAst::Map { entries, .. } = node {
         for (k, v) in entries {
-            if let (NoteAst::Scalar { text: kt, .. }, NoteAst::Scalar { text: vt, .. }) = (k, v)
-                && kt == TARGET_KEY
-            {
-                return Some(vt.clone());
+            if let (NoteAst::Scalar { text: kt, .. }, NoteAst::Scalar { text: vt, .. }) = (k, v) {
+                if kt == TARGET_KEY {
+                    return Some(vt.clone());
+                }
             }
         }
     }
@@ -378,18 +390,18 @@ fn ref_name_of_ast(node: &NoteAst) -> Option<String> {
         if let Some(rest) = tag.strip_prefix("!ref:") {
             return Some(rest.to_string());
         }
-        if tag == "!ref"
-            && let NoteAst::Scalar { text, .. } = node
-        {
-            return Some(text.clone());
+        if tag == "!ref" {
+            if let NoteAst::Scalar { text, .. } = node {
+                return Some(text.clone());
+            }
         }
     }
     if let NoteAst::Map { entries, .. } = node {
         for (k, v) in entries {
-            if let (NoteAst::Scalar { text: kt, .. }, NoteAst::Scalar { text: vt, .. }) = (k, v)
-                && kt == REF_KEY
-            {
-                return Some(vt.clone());
+            if let (NoteAst::Scalar { text: kt, .. }, NoteAst::Scalar { text: vt, .. }) = (k, v) {
+                if kt == REF_KEY {
+                    return Some(vt.clone());
+                }
             }
         }
     }
@@ -414,20 +426,19 @@ fn collect_scopes_and_feeds(
     }
     if let (Some(cls_name), NoteAst::Map { entries, .. }) = (class_of_ast(node), node) {
         for (k, v) in entries {
-            if let (Some(rname), NoteAst::Scalar { text: param, .. }) = (ref_name_of_ast(v), k)
-                && param != TARGET_KEY
-                && param != PARTIAL_KEY
-            {
-                let head = rname.split('.').next().unwrap_or(&rname).to_string();
-                feeds
-                    .entry(head.clone())
-                    .or_default()
-                    .push((cls_name.clone(), param.clone()));
-                if rname != head {
+            if let (Some(rname), NoteAst::Scalar { text: param, .. }) = (ref_name_of_ast(v), k) {
+                if param != TARGET_KEY && param != PARTIAL_KEY {
+                    let head = rname.split('.').next().unwrap_or(&rname).to_string();
                     feeds
-                        .entry(rname)
+                        .entry(head.clone())
                         .or_default()
                         .push((cls_name.clone(), param.clone()));
+                    if rname != head {
+                        feeds
+                            .entry(rname)
+                            .or_default()
+                            .push((cls_name.clone(), param.clone()));
+                    }
                 }
             }
         }
@@ -487,9 +498,8 @@ fn mapping_notes(
 pub fn document_notes(path: impl AsRef<Path>) -> Result<DocumentNotes, ConfluidError> {
     let p_str = path.as_ref().to_string_lossy();
     let resolved = resolve_config_path(&p_str, None)?;
-    let text = fs::read_to_string(&resolved).map_err(|e| {
-        ConfluidError::file_not_found(format!("{}: {e}", resolved.display()), None)
-    })?;
+    let text = fs::read_to_string(&resolved)
+        .map_err(|e| ConfluidError::file_not_found(format!("{}: {e}", resolved.display()), None))?;
     document_notes_from_str(&text)
 }
 

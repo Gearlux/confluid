@@ -2744,3 +2744,47 @@ the removed-method pin still passing. Not: the recorded line as the answer. Pins
 `::test_a_definition_is_found_in_the_file_as_it_is_now`,
 `::test_a_removed_method_never_answers_a_function_of_the_same_name`,
 `::test_a_class_renamed_at_run_time_is_found_through_its_methods`.
+
+## 44. Native Rust implementation under `rust/` shares on-disk and wire contracts
+
+**Context.** Mixed Python and Rust services and pipelines load the same YAML configurations, resolve the same `pkg://`
+includes and `${...}` interpolations, emit identical `hydraide` documents, and honour the same `CONFLUID_VALIDATE_*`
+environment variables.
+
+**Decision.** The Rust implementation lives under `rust/` in this repository as a two-crate Cargo workspace:
+`rust/confluid-macros` (`#[configurable]` proc-macro on structs, `impl` blocks with `#[output]`, and factory `fn`
+items) and `rust/confluid` (the nine-pass engine, `saphyr-parser` dual-spelling YAML composer, `inventory`-backed
+registry, `ObjectCell` sharing one `Arc<RwLock<T>>` across `Shared<T>` and `SharedTrait<dyn Tr>`, `dump()` /
+`dump_key()`, `schema_of` / `sanitize_schema`, `document_notes`, and the optional `hydraide` binary). Layering mirrors
+Python (`keys` / `error` / `report` / `validation` -> `fluid` -> `state` -> `registry` / `packages` / `merger` /
+`scopes` / `resolver` -> `broadcast` -> `engine` -> `loader` / `dumper` / `configurator` / `hydraide` / `schema` /
+`notes`).
+
+**Consequences.**
+
+- Tag-form (`!class:`, `!partial:`, `!ref:`, `!scope:`) and plain reserved-key (`_target_`, `_partial_`, `_ref_`,
+  `_scope_`) configs round-trip identically between Python and Rust.
+- `ObjectCell` pins metadata via `Weak<RwLock<T>>` (§16) and preserves concrete pointer identity across `Shared<T>`,
+  `SharedTrait<dyn Tr>`, `dump()` anchors, and in-place `configure()`.
+- Changes to YAML syntax, broadcasting precedence, scope grammar, `hydraide` emission, or `CONFLUID_VALIDATE_*`
+  semantics land in both Python and Rust in one change.
+
+**Example.**
+
+```rust
+#[configurable]
+#[derive(Debug)]
+pub struct Model {
+    #[default = 3]
+    pub layers: usize,
+}
+
+let doc = confluid::load("m: !class:Model\n  layers: 8\n")?;
+let model: confluid::Shared<Model> = doc.get_typed("m")?;
+assert_eq!(model.read().unwrap().layers, 8);
+```
+
+**What you may change.** Internal parser or trait glue inside `rust/confluid` and `rust/confluid-macros`, provided
+dual-spelling equivalence, document-order precedence, `hydraide` idempotence, and `CONFLUID_VALIDATE_*` parity hold.
+Pins: `rust/confluid/tests/parsing_and_parity.rs`, `rust/confluid/tests/scopes_includes_and_interp.rs`,
+`rust/confluid/tests/broadcast_and_engine.rs`, `rust/confluid/tests/configure_dump_hydraide_schema.rs`.

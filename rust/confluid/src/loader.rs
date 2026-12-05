@@ -335,7 +335,10 @@ fn path_exists(path: &Path) -> bool {
 }
 
 /// Resolve a config-file path through `pkg://` or the 4-tier XDG search order.
-pub fn resolve_config_path(path_str: &str, base_dir: Option<&Path>) -> Result<PathBuf, ConfluidError> {
+pub fn resolve_config_path(
+    path_str: &str,
+    base_dir: Option<&Path>,
+) -> Result<PathBuf, ConfluidError> {
     if is_package_reference(path_str) {
         return resolve_package_reference(path_str, None);
     }
@@ -348,7 +351,12 @@ pub fn resolve_config_path(path_str: &str, base_dir: Option<&Path>) -> Result<Pa
         if path_exists(&cand) {
             if cand != rel && cand != cwd.join(&rel) {
                 let logger = get_logger("confluid.loader");
-                loggair::debug!(logger, "resolved config path {:?} -> {}", rel, cand.display());
+                loggair::debug!(
+                    logger,
+                    "resolved config path {:?} -> {}",
+                    rel,
+                    cand.display()
+                );
             }
             return Ok(cand);
         }
@@ -448,11 +456,74 @@ fn span_to_loc(span: &Span, file: &Option<String>) -> YamlLoc {
     YamlLoc::new(file.clone(), span.start.line(), span.start.col() + 1)
 }
 
+/// Pre-encode commas inside unquoted `!class:Name(a=1,b=2)` / `!partial:` / `!lazy:` tags as `%2C`
+/// so YAML 1.2's `saphyr-parser` accepts YAML 1.1 inline-kwarg tags identically to PyYAML.
+fn escape_inline_tag_commas(text: &str) -> std::borrow::Cow<'_, str> {
+    if !text.contains('!') || !text.contains('(') || !text.contains(',') {
+        return std::borrow::Cow::Borrowed(text);
+    }
+    let mut out = String::with_capacity(text.len() + 16);
+    for (line_idx, line) in text.split('\n').enumerate() {
+        if line_idx > 0 {
+            out.push('\n');
+        }
+        let chars: Vec<char> = line.chars().collect();
+        let mut i = 0usize;
+        let mut quote: Option<char> = None;
+        while i < chars.len() {
+            let ch = chars[i];
+            if let Some(q) = quote {
+                out.push(ch);
+                if ch == q {
+                    quote = None;
+                }
+                i += 1;
+                continue;
+            }
+            if ch == '\'' || ch == '"' {
+                quote = Some(ch);
+                out.push(ch);
+                i += 1;
+                continue;
+            }
+            if ch == '#' && (i == 0 || chars[i - 1].is_whitespace()) {
+                for &rest_ch in &chars[i..] {
+                    out.push(rest_ch);
+                }
+                break;
+            }
+            if ch == '!' {
+                let rem: String = chars[i..].iter().collect();
+                if rem.starts_with("!class:")
+                    || rem.starts_with("!partial:")
+                    || rem.starts_with("!lazy:")
+                {
+                    let token_len = chars[i..].iter().take_while(|c| !c.is_whitespace()).count();
+                    let token: String = chars[i..i + token_len].iter().collect();
+                    if token.contains('(') && token.contains(',') {
+                        out.push_str(&token.replace(',', "%2C"));
+                        i += token_len;
+                        continue;
+                    }
+                }
+            }
+            out.push(ch);
+            i += 1;
+        }
+    }
+    std::borrow::Cow::Owned(out)
+}
+
+fn unescape_tag_str(handle: &str, suffix: &str) -> String {
+    format!("{handle}{}", suffix.replace("%2C", ",").replace("%2c", ","))
+}
+
 fn parse_yaml_events_to_ast(
     text: &str,
     file: Option<String>,
 ) -> Result<(Option<YamlAst>, HashMap<usize, YamlAst>), ConfluidError> {
-    let mut parser = Parser::new_from_str(text).keep_tags(true);
+    let prepped = escape_inline_tag_commas(text);
+    let mut parser = Parser::new_from_str(&prepped).keep_tags(true);
     let mut anchors: HashMap<usize, YamlAst> = HashMap::new();
     let mut events = Vec::new();
 
@@ -470,7 +541,7 @@ fn parse_yaml_events_to_ast(
         }
     }
 
-    place_at_properties(text, &mut events);
+    place_at_properties(&prepped, &mut events);
 
     let mut idx = 0usize;
     while idx < events.len() {
@@ -495,7 +566,9 @@ fn parse_yaml_events_to_ast(
 
         let node = match ev {
             Event::Scalar(val, style, anchor_id, tag_opt) => {
-                let tag = tag_opt.as_ref().map(|t| format!("{}{}", t.handle, t.suffix));
+                let tag = tag_opt
+                    .as_ref()
+                    .map(|t| unescape_tag_str(&t.handle, &t.suffix));
                 YamlAst::Scalar {
                     text: val.to_string(),
                     style: *style,
@@ -509,7 +582,9 @@ fn parse_yaml_events_to_ast(
                 loc,
             },
             Event::SequenceStart(anchor_id, tag_opt) => {
-                let tag = tag_opt.as_ref().map(|t| format!("{}{}", t.handle, t.suffix));
+                let tag = tag_opt
+                    .as_ref()
+                    .map(|t| unescape_tag_str(&t.handle, &t.suffix));
                 let mut items = Vec::new();
                 while *idx < events.len() && !matches!(events[*idx].0, Event::SequenceEnd) {
                     items.push(build_node(events, idx, file, anchors)?);
@@ -525,7 +600,9 @@ fn parse_yaml_events_to_ast(
                 }
             }
             Event::MappingStart(anchor_id, tag_opt) => {
-                let tag = tag_opt.as_ref().map(|t| format!("{}{}", t.handle, t.suffix));
+                let tag = tag_opt
+                    .as_ref()
+                    .map(|t| unescape_tag_str(&t.handle, &t.suffix));
                 let mut entries = Vec::new();
                 while *idx < events.len() && !matches!(events[*idx].0, Event::MappingEnd) {
                     let k = build_node(events, idx, file, anchors)?;
@@ -700,7 +777,11 @@ fn parse_yaml11_plain_scalar(text: &str) -> Value {
 fn scalar_ast_to_map_key(node: &YamlAst) -> Result<(MapKey, &'static str, String), ConfluidError> {
     match node {
         YamlAst::Scalar {
-            text, style, tag, loc, ..
+            text,
+            style,
+            tag,
+            loc,
+            ..
         } => {
             if let Some(t) = tag {
                 if t.starts_with('!') && t != "!!str" && t != "!!int" {
@@ -967,7 +1048,10 @@ impl<'a> Composer<'a> {
         if present.len() > 1 {
             present.sort_unstable();
             return Err(ConfluidError::config(
-                format!("Conflicting reserved keys in one mapping: {}", present.join(", ")),
+                format!(
+                    "Conflicting reserved keys in one mapping: {}",
+                    present.join(", ")
+                ),
                 Some(loc),
             ));
         }
@@ -1090,7 +1174,10 @@ impl<'a> Composer<'a> {
             let path_val = str_map.get(REF_KEY).cloned().unwrap_or(Value::Null);
             let Value::Str(path_s) = path_val else {
                 return Err(ConfluidError::config(
-                    format!("{REF_KEY} must be a non-empty string path (got {})", path_val.short_display()),
+                    format!(
+                        "{REF_KEY} must be a non-empty string path (got {})",
+                        path_val.short_display()
+                    ),
                     Some(loc),
                 ));
             };
@@ -1111,7 +1198,10 @@ impl<'a> Composer<'a> {
         let path_val = str_map.get(TARGET_KEY).cloned().unwrap_or(Value::Null);
         let Value::Str(path_s) = path_val else {
             return Err(ConfluidError::config(
-                format!("{TARGET_KEY} must be a non-empty string (got {})", path_val.short_display()),
+                format!(
+                    "{TARGET_KEY} must be a non-empty string (got {})",
+                    path_val.short_display()
+                ),
                 Some(loc),
             ));
         };
@@ -1126,7 +1216,10 @@ impl<'a> Composer<'a> {
             Some(Value::Bool(b)) => *b,
             Some(other) => {
                 return Err(ConfluidError::config(
-                    format!("{PARTIAL_KEY} must be true or false (got {})", other.short_display()),
+                    format!(
+                        "{PARTIAL_KEY} must be true or false (got {})",
+                        other.short_display()
+                    ),
                     Some(loc),
                 ));
             }
@@ -1167,11 +1260,7 @@ impl<'a> Composer<'a> {
         Ok(out)
     }
 
-    fn compose_tagged(
-        &mut self,
-        full_tag: &str,
-        node: &YamlAst,
-    ) -> Result<Value, ConfluidError> {
+    fn compose_tagged(&mut self, full_tag: &str, node: &YamlAst) -> Result<Value, ConfluidError> {
         let loc = node.loc().clone();
         if full_tag == "!clone" || full_tag.starts_with("!clone:") {
             return Err(ConfluidError::config(
@@ -1182,7 +1271,10 @@ impl<'a> Composer<'a> {
 
         if full_tag == "!ref" {
             let YamlAst::Scalar { text, .. } = node else {
-                return Err(ConfluidError::config("!ref expects a scalar target path", Some(&loc)));
+                return Err(ConfluidError::config(
+                    "!ref expects a scalar target path",
+                    Some(&loc),
+                ));
             };
             return Ok(Value::Reference(ReferenceMarker {
                 path: text.trim().to_string(),
@@ -1193,7 +1285,10 @@ impl<'a> Composer<'a> {
 
         if let Some(suffix) = full_tag.strip_prefix("!ref:") {
             if suffix.trim().is_empty() {
-                return Err(ConfluidError::config("!ref: needs a non-empty target path", Some(&loc)));
+                return Err(ConfluidError::config(
+                    "!ref: needs a non-empty target path",
+                    Some(&loc),
+                ));
             }
             let mut ref_m = ReferenceMarker {
                 path: suffix.trim().to_string(),
@@ -1211,12 +1306,16 @@ impl<'a> Composer<'a> {
 
         if full_tag == "!class" {
             let YamlAst::Scalar { text, .. } = node else {
-                return Err(ConfluidError::config("!class expects a scalar target", Some(&loc)));
+                return Err(ConfluidError::config(
+                    "!class expects a scalar target",
+                    Some(&loc),
+                ));
             };
             let call_re = Regex::new(r"^([\w.@=/,~$-]+)\((.*)\)$").expect("valid call regex");
             let mut marker = if let Some(caps) = call_re.captures(text) {
                 let name = caps.get(1).map_or("", |m| m.as_str());
-                let inline = self.parse_inline_kwargs(caps.get(2).map_or("", |m| m.as_str()), &loc)?;
+                let inline =
+                    self.parse_inline_kwargs(caps.get(2).map_or("", |m| m.as_str()), &loc)?;
                 let mut m = TargetMarker::new_target(name);
                 m.kwargs = inline;
                 m
@@ -1230,8 +1329,16 @@ impl<'a> Composer<'a> {
         if let Some((prefix, is_partial)) = full_tag
             .strip_prefix("!class:")
             .map(|s| (("!class:", s), false))
-            .or_else(|| full_tag.strip_prefix("!partial:").map(|s| (("!partial:", s), true)))
-            .or_else(|| full_tag.strip_prefix("!lazy:").map(|s| (("!partial:", s), true)))
+            .or_else(|| {
+                full_tag
+                    .strip_prefix("!partial:")
+                    .map(|s| (("!partial:", s), true))
+            })
+            .or_else(|| {
+                full_tag
+                    .strip_prefix("!lazy:")
+                    .map(|s| (("!partial:", s), true))
+            })
         {
             let (label, tag_suffix) = prefix;
             if tag_suffix.trim().is_empty() {
@@ -1696,7 +1803,10 @@ fn load_config_file(
             .map(|p| format!("{} includes {requested_str}: ", p.display()))
             .unwrap_or_default();
         return Err(ConfluidError::file_not_found(
-            format!("{via}{} is a directory, not a config file", canon_path.display()),
+            format!(
+                "{via}{} is a directory, not a config file",
+                canon_path.display()
+            ),
             None,
         ));
     }
@@ -1717,7 +1827,10 @@ fn load_config_file(
             .map(|c| c.display().to_string())
             .collect();
         return Err(ConfluidError::file_not_found(
-            format!("{via}Not found: {requested_str} (searched: {})", searched.join(", ")),
+            format!(
+                "{via}Not found: {requested_str} (searched: {})",
+                searched.join(", ")
+            ),
             None,
         ));
     }
@@ -2090,10 +2203,7 @@ fn load_inner(input: LoadInput, opts: &LoadOptions) -> Result<Value, ConfluidErr
 
 /// Load a configuration (file path, `pkg://` reference, YAML text, or parsed `Value`) with
 /// explicit [`LoadOptions`].
-pub fn load_with(
-    input: impl Into<LoadInput>,
-    opts: &LoadOptions,
-) -> Result<Value, ConfluidError> {
+pub fn load_with(input: impl Into<LoadInput>, opts: &LoadOptions) -> Result<Value, ConfluidError> {
     let held_guard_val = match &opts.texts {
         Some(t) => Some(resolve_held_texts(t)?),
         None => None,

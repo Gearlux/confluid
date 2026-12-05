@@ -188,27 +188,31 @@ impl FieldConstraints {
         }
         let mut problem = None;
         if let Some(ge) = self.ge {
-            if !(val >= ge) {
+            if val.partial_cmp(&ge) != Some(std::cmp::Ordering::Greater)
+                && val.partial_cmp(&ge) != Some(std::cmp::Ordering::Equal)
+            {
                 problem = Some(format!("{target}.{field}: {val} must be >= {ge}"));
             }
         }
         if problem.is_none() {
             if let Some(le) = self.le {
-                if !(val <= le) {
+                if val.partial_cmp(&le) != Some(std::cmp::Ordering::Less)
+                    && val.partial_cmp(&le) != Some(std::cmp::Ordering::Equal)
+                {
                     problem = Some(format!("{target}.{field}: {val} must be <= {le}"));
                 }
             }
         }
         if problem.is_none() {
             if let Some(gt) = self.gt {
-                if !(val > gt) {
+                if val.partial_cmp(&gt) != Some(std::cmp::Ordering::Greater) {
                     problem = Some(format!("{target}.{field}: {val} must be > {gt}"));
                 }
             }
         }
         if problem.is_none() {
             if let Some(lt) = self.lt {
-                if !(val < lt) {
+                if val.partial_cmp(&lt) != Some(std::cmp::Ordering::Less) {
                     problem = Some(format!("{target}.{field}: {val} must be < {lt}"));
                 }
             }

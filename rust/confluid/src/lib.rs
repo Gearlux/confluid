@@ -20,9 +20,9 @@ extern crate self as confluid;
 pub mod broadcast;
 pub mod configurator;
 pub mod dumper;
+pub mod engine;
 #[cfg(feature = "env")]
 pub mod env;
-pub mod engine;
 pub mod error;
 pub mod fluid;
 pub mod hydraide;
@@ -66,7 +66,9 @@ pub use crate::loader::{
     resolve_config_path, set_app_name, LoadInput, LoadOptions, Stage,
 };
 pub use crate::merger::{deep_merge, document_copy, expand_dotted_keys, expand_dotted_mapping};
-pub use crate::notes::{document_notes, document_notes_from_str, DocumentNotes, KeyNote, ScopeNote};
+pub use crate::notes::{
+    document_notes, document_notes_from_str, DocumentNotes, KeyNote, ScopeNote,
+};
 pub use crate::packages::{canonical_name, is_package_reference, resolve_package_reference};
 pub use crate::registry::{
     global_registry, parse_target_spec, ConfluidRegistry, EntryMarks, OutputSubmission,

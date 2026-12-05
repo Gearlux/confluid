@@ -34,27 +34,29 @@ pub type TargetBuilderFn = dyn Fn(
 /// Schema builder function signature stored on a `RegistryEntry`.
 pub type TargetSchemaFn = dyn Fn(&mut SchemaContext) -> serde_json::Value + Send + Sync + 'static;
 
+/// Static function pointer for struct builders.
+pub type StructBuildFnPtr = fn(
+    &mut IndexMap<String, Value>,
+    &IndexMap<String, Value>,
+    &IndexMap<String, Value>,
+    ValidationMode,
+    Option<&YamlLoc>,
+) -> Result<Value, ConfluidError>;
+
+/// Static function pointer for `#[configurable] fn` builders.
+pub type FunctionBuildFnPtr = fn(
+    &mut IndexMap<String, Value>,
+    ValidationMode,
+    Option<&YamlLoc>,
+) -> Result<Value, ConfluidError>;
+
 /// Compile-time `inventory` submission builder variant.
 #[derive(Clone, Copy)]
 pub enum SubmissionBuilder {
     /// Struct builder receiving `(kwargs, captured, extra, mode, loc)`.
-    Struct(
-        fn(
-            &mut IndexMap<String, Value>,
-            &IndexMap<String, Value>,
-            &IndexMap<String, Value>,
-            ValidationMode,
-            Option<&YamlLoc>,
-        ) -> Result<Value, ConfluidError>,
-    ),
+    Struct(StructBuildFnPtr),
     /// Function builder receiving `(kwargs, mode, loc)`.
-    Function(
-        fn(
-            &mut IndexMap<String, Value>,
-            ValidationMode,
-            Option<&YamlLoc>,
-        ) -> Result<Value, ConfluidError>,
-    ),
+    Function(FunctionBuildFnPtr),
 }
 
 /// Compile-time `inventory` submission emitted by `#[configurable]` on structs and functions.
@@ -109,11 +111,7 @@ impl RegistrySubmission {
         tid_fn: fn() -> TypeId,
         marks_fn: fn() -> Marks,
         slots_fn: fn() -> Vec<SlotSpec>,
-        call_fn: fn(
-            &mut IndexMap<String, Value>,
-            ValidationMode,
-            Option<&YamlLoc>,
-        ) -> Result<Value, ConfluidError>,
+        call_fn: FunctionBuildFnPtr,
     ) -> Self {
         fn empty_fn_schema(_ctx: &mut SchemaContext) -> serde_json::Value {
             serde_json::json!({"type": "object"})
@@ -340,7 +338,8 @@ pub fn resolve_selector_values(
     let mut out = IndexMap::with_capacity(selectors.len());
     for (axis, raw_val) in selectors {
         if let Some(path) = raw_val.strip_prefix('$') {
-            let found = context.and_then(|ctx| crate::resolver::lookup_path(path, ctx).ok().flatten());
+            let found =
+                context.and_then(|ctx| crate::resolver::lookup_path(path, ctx).ok().flatten());
             let Some(val) = found else {
                 return Err(ConfluidError::config(
                     format!(
@@ -386,19 +385,34 @@ struct RegistryInner {
 impl RegistryInner {
     fn index_entry(&mut self, entry: &RegistryEntry) {
         if let Some(ref v) = entry.marks.category {
-            self.by_category.entry(v.clone()).or_default().insert(entry.key.clone());
+            self.by_category
+                .entry(v.clone())
+                .or_default()
+                .insert(entry.key.clone());
         }
         if let Some(ref v) = entry.marks.group {
-            self.by_group.entry(v.clone()).or_default().insert(entry.key.clone());
+            self.by_group
+                .entry(v.clone())
+                .or_default()
+                .insert(entry.key.clone());
         }
         if let Some(ref v) = entry.marks.task {
-            self.by_task.entry(v.clone()).or_default().insert(entry.key.clone());
+            self.by_task
+                .entry(v.clone())
+                .or_default()
+                .insert(entry.key.clone());
         }
         if let Some(ref v) = entry.marks.role {
-            self.by_role.entry(v.clone()).or_default().insert(entry.key.clone());
+            self.by_role
+                .entry(v.clone())
+                .or_default()
+                .insert(entry.key.clone());
         }
         if let Some(ref v) = entry.marks.framework {
-            self.by_framework.entry(v.clone()).or_default().insert(entry.key.clone());
+            self.by_framework
+                .entry(v.clone())
+                .or_default()
+                .insert(entry.key.clone());
         }
     }
 
@@ -422,7 +436,7 @@ impl RegistryInner {
     }
 
     fn claim_key(&self, base_key: &str, type_id: Option<TypeId>) -> String {
-        let sanitized = base_key.replace("::", ".").replace('<', "").replace('>', "");
+        let sanitized = base_key.replace("::", ".").replace(['<', '>'], "");
         let dotted = if sanitized.contains('.') {
             sanitized
         } else {
@@ -469,7 +483,10 @@ impl RegistryInner {
         }
         self.index_entry(&entry);
         self.by_key.insert(key, entry.clone());
-        self.entries.entry(entry.name.clone()).or_default().push(entry);
+        self.entries
+            .entry(entry.name.clone())
+            .or_default()
+            .push(entry);
     }
 
     fn public_key(&self, entry: &RegistryEntry) -> String {
@@ -530,9 +547,7 @@ impl ConfluidRegistry {
             let slots = (sub.slots)();
             let outputs = outputs_by_tid.get(&tid).cloned().unwrap_or_default();
             let builder_arc: Arc<TargetBuilderFn> = match sub.build {
-                SubmissionBuilder::Struct(sfn) => {
-                    Arc::new(move |kw, cap, ext, mode, loc| sfn(kw, cap, ext, mode, loc))
-                }
+                SubmissionBuilder::Struct(sfn) => Arc::new(sfn),
                 SubmissionBuilder::Function(ffn) => {
                     Arc::new(move |kw, _cap, _ext, mode, loc| ffn(kw, mode, loc))
                 }
@@ -586,7 +601,7 @@ impl ConfluidRegistry {
         let mut g = self.inner.write().unwrap_or_else(|e| e.into_inner());
         g.insert_entry(entry.clone());
         Ok(g.by_type_id
-            .get(&entry.type_id.unwrap_or_else(|| TypeId::of::<()>()))
+            .get(&entry.type_id.unwrap_or_else(TypeId::of::<()>))
             .cloned()
             .unwrap_or(entry.key))
     }
@@ -685,11 +700,17 @@ impl ConfluidRegistry {
         let g = self.inner.read().unwrap_or_else(|e| e.into_inner());
 
         let matches_filters = |e: &RegistryEntry| -> bool {
-            let eff_cat = selectors.get("category").map(String::as_str).or(filter.category);
+            let eff_cat = selectors
+                .get("category")
+                .map(String::as_str)
+                .or(filter.category);
             let eff_grp = selectors.get("group").map(String::as_str).or(filter.group);
             let eff_tsk = selectors.get("task").map(String::as_str).or(filter.task);
             let eff_rol = selectors.get("role").map(String::as_str).or(filter.role);
-            let eff_fwk = selectors.get("framework").map(String::as_str).or(filter.framework);
+            let eff_fwk = selectors
+                .get("framework")
+                .map(String::as_str)
+                .or(filter.framework);
             if let Some(v) = eff_cat {
                 if e.marks.category.as_deref() != Some(v) {
                     return false;
@@ -739,7 +760,8 @@ impl ConfluidRegistry {
                 0 => Ok(None),
                 1 => Ok(candidates.into_iter().next()),
                 _ => {
-                    let labels: Vec<String> = candidates.iter().map(RegistryEntry::describe).collect();
+                    let labels: Vec<String> =
+                        candidates.iter().map(RegistryEntry::describe).collect();
                     Err(ConfluidError::ambiguous_class(&raw_name, &labels, loc))
                 }
             };

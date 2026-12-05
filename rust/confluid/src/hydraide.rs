@@ -144,7 +144,10 @@ pub fn emit_with_scopes(
 
     collapse_escapes_in_value(&mut tree);
     let anchors = compute_anchor_names(&tree);
-    Ok(dump_value_with(&tree, &DumpOptions::default().anchor_names(anchors)))
+    Ok(dump_value_with(
+        &tree,
+        &DumpOptions::default().anchor_names(anchors),
+    ))
 }
 
 /// Resolve `source` (with no scope activations) into a settled plain-YAML string.
@@ -159,9 +162,8 @@ pub fn check_with_scopes(
     scopes: &[String],
 ) -> Result<Option<String>, ConfluidError> {
     let p = path.as_ref();
-    let raw_bytes = fs::read(p).map_err(|e| {
-        ConfluidError::file_not_found(format!("{}: {e}", p.display()), None)
-    })?;
+    let raw_bytes = fs::read(p)
+        .map_err(|e| ConfluidError::file_not_found(format!("{}: {e}", p.display()), None))?;
     let current = String::from_utf8(raw_bytes).map_err(|e| {
         ConfluidError::config(
             format!(

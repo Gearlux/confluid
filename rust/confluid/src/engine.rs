@@ -243,8 +243,7 @@ fn flow_recursive(
             let mut out = ValueMap::with_capacity(map.len());
             for (k, v) in map {
                 let ks = k.to_key_string();
-                let settled_v =
-                    flow_recursive(v, Some(&local_ctx), Some(&ks), None, flow_memo)?;
+                let settled_v = flow_recursive(v, Some(&local_ctx), Some(&ks), None, flow_memo)?;
                 out.insert(k.clone(), settled_v);
             }
             Ok(Value::Map(out))
@@ -285,17 +284,14 @@ fn flow_recursive(
                 if let Some(sk) = slot_key.filter(|k| pview.entries.contains_key(*k)) {
                     Some(sk.to_string())
                 } else {
-                    pview
-                        .entries
-                        .iter()
-                        .find_map(|(k, v)| {
-                            let is_me = matches!(v, Value::Target(t) if Arc::ptr_eq(t, marker));
-                            if is_me || holds_marker(v, marker) {
-                                Some(k.clone())
-                            } else {
-                                None
-                            }
-                        })
+                    pview.entries.iter().find_map(|(k, v)| {
+                        let is_me = matches!(v, Value::Target(t) if Arc::ptr_eq(t, marker));
+                        if is_me || holds_marker(v, marker) {
+                            Some(k.clone())
+                        } else {
+                            None
+                        }
+                    })
                 }
             } else {
                 None
@@ -441,12 +437,8 @@ fn settle_reference(
         }
     }
 
-    let in_scope = scope_val
-        .as_map()
-        .is_some_and(|m| m.contains_str(target));
-    let in_root = root_val
-        .as_map()
-        .is_some_and(|m| m.contains_str(target));
+    let in_scope = scope_val.as_map().is_some_and(|m| m.contains_str(target));
+    let in_root = root_val.as_map().is_some_and(|m| m.contains_str(target));
     if in_scope || in_root {
         return Err(ConfluidError::reference(
             format!(
@@ -694,11 +686,9 @@ pub fn instantiate_target_marker(marker: &SharedTarget) -> Result<Value, Conflui
     let ptr = Arc::as_ptr(marker) as usize;
     let is_partial = marker.read().unwrap_or_else(|e| e.into_inner()).partial;
     if !is_partial {
-        if let Some(cached) = INSTANCE_MEMO.with(|c| {
-            c.borrow()
-                .as_ref()
-                .and_then(|m| m.get(&ptr).cloned())
-        }) {
+        if let Some(cached) =
+            INSTANCE_MEMO.with(|c| c.borrow().as_ref().and_then(|m| m.get(&ptr).cloned()))
+        {
             return Ok(cached);
         }
     }
@@ -727,11 +717,9 @@ fn resolve_kwarg_value(
             let ptr = Arc::as_ptr(child_m) as usize;
             let child_partial = child_m.read().unwrap_or_else(|e| e.into_inner()).partial;
             if !child_partial && !slot_is_partial {
-                if let Some(hit) = INSTANCE_MEMO.with(|c| {
-                    c.borrow()
-                        .as_ref()
-                        .and_then(|m| m.get(&ptr).cloned())
-                }) {
+                if let Some(hit) =
+                    INSTANCE_MEMO.with(|c| c.borrow().as_ref().and_then(|m| m.get(&ptr).cloned()))
+                {
                     return Ok(hit);
                 }
             }
@@ -768,7 +756,11 @@ fn resolve_kwarg_value(
                 &tgt_str,
                 &protected,
                 "nested-class",
-                if rep_arc.is_some() { Some(&mut cb) } else { None },
+                if rep_arc.is_some() {
+                    Some(&mut cb)
+                } else {
+                    None
+                },
             );
 
             let effective_partial = child_partial || slot_is_partial;
@@ -948,7 +940,10 @@ fn flow_target_internal(
                 refuse_if_undeclared(Some(entry), k, loc.as_ref())?;
                 if !entry.marks.broadcast_attrs.contains(k) {
                     let logger = get_logger("confluid.engine");
-                    let loc_s = loc.as_ref().map(crate::error::YamlLoc::at_suffix).unwrap_or_default();
+                    let loc_s = loc
+                        .as_ref()
+                        .map(crate::error::YamlLoc::at_suffix)
+                        .unwrap_or_default();
                     loggair::warning!(
                         logger,
                         "{} has no attribute {:?}{} — set as a post-init attribute anyway.",
@@ -957,9 +952,12 @@ fn flow_target_internal(
                         loc_s
                     );
                     if let Some(rep) = current_report() {
-                        rep.lock()
-                            .unwrap_or_else(|e| e.into_inner())
-                            .record_failed(k, &entry.name, "unknown-attribute", None);
+                        rep.lock().unwrap_or_else(|e| e.into_inner()).record_failed(
+                            k,
+                            &entry.name,
+                            "unknown-attribute",
+                            None,
+                        );
                     }
                 }
             }
@@ -981,7 +979,14 @@ fn flow_target_internal(
 
     // Broadcast onto any default `Partial<T>` / `TargetMarker` slots that were not supplied in `ctor_kwargs`!
     if let Value::Object(ref obj) = built {
-        broadcast_onto_default_marker_slots(obj, entry, &captured_snapshot, &root_pool, yaml_mode, loc.as_ref())?;
+        broadcast_onto_default_marker_slots(
+            obj,
+            entry,
+            &captured_snapshot,
+            &root_pool,
+            yaml_mode,
+            loc.as_ref(),
+        )?;
         sync_pinned_extra(obj);
     }
 
@@ -1017,7 +1022,12 @@ fn broadcast_onto_default_marker_slots(
         if let Some(Value::Target(ref def_m)) = cur_val {
             // Copy default marker per host so two hosts never share one default instance (ENG-16).
             let mut memo = HashMap::new();
-            let copied_val = Value::Target(def_m.read().unwrap_or_else(|e| e.into_inner()).deep_copy(&mut memo));
+            let copied_val = Value::Target(
+                def_m
+                    .read()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .deep_copy(&mut memo),
+            );
             let resolved = resolve_kwarg_value(
                 &copied_val,
                 root_pool,

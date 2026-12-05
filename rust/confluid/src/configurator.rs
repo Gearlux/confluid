@@ -13,9 +13,7 @@ use crate::broadcast::{accepts_key, clear_pass_caches, refuse_if_undeclared};
 use crate::dumper::{dumpable_kwargs, to_markers_with_memo};
 use crate::engine::{collapse_escapes_in_value, flow_value};
 use crate::error::ConfluidError;
-use crate::fluid::{
-    LiveOrigin, MapKey, SharedObject, SharedTarget, Value, ValueMap, ValueMapExt,
-};
+use crate::fluid::{LiveOrigin, MapKey, SharedObject, SharedTarget, Value, ValueMap, ValueMapExt};
 use crate::loader::{load_with, parse_confluid_yaml, LoadInput, LoadOptions, Stage};
 use crate::merger::{deep_merge, expand_dotted_keys, same_marker_target};
 use crate::registry::global_registry;
@@ -69,8 +67,7 @@ fn overlay_as_dotted_lines(name: &str, held: &Value, overlay: &Value) -> Option<
     let ov_map: ValueMap = match overlay {
         Value::Target(ov_arc) => {
             let ov_g = ov_arc.read().unwrap_or_else(|e| e.into_inner());
-            if held_g.partial != ov_g.partial || !same_marker_target(&held_g.target, &ov_g.target)
-            {
+            if held_g.partial != ov_g.partial || !same_marker_target(&held_g.target, &ov_g.target) {
                 return None;
             }
             crate::merger::string_map_to_value_map(&ov_g.kwargs)
@@ -177,9 +174,11 @@ fn materialize_settled_for_apply(
                             materialize_settled_for_apply(v, visited, report, false)?,
                         );
                     }
-                    let mut g = live_marker.write().unwrap_or_else(|e| e.into_inner());
-                    for (k, v) in next_kw {
-                        g.kwargs.insert(k, v);
+                    {
+                        let mut g = live_marker.write().unwrap_or_else(|e| e.into_inner());
+                        for (k, v) in next_kw {
+                            g.kwargs.insert(k, v);
+                        }
                     }
                     Ok(Value::Target(live_marker))
                 }
@@ -321,7 +320,10 @@ fn apply_to_object(
                     }
                 }
             }
-            let is_part = settled_child.read().unwrap_or_else(|e| e.into_inner()).partial;
+            let is_part = settled_child
+                .read()
+                .unwrap_or_else(|e| e.into_inner())
+                .partial;
             if is_part {
                 settled_val.clone()
             } else {
@@ -421,12 +423,9 @@ fn apply_to_object(
 
         if let Some(n) = note {
             let mut rg = report_arc.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(applied) = rg
-                .applied
-                .iter_mut()
-                .rev()
-                .find(|a| a.key == *attr && (a.target == label || a.target.starts_with(&format!("{label} "))))
-            {
+            if let Some(applied) = rg.applied.iter_mut().rev().find(|a| {
+                a.key == *attr && (a.target == label || a.target.starts_with(&format!("{label} ")))
+            }) {
                 applied.note = Some(n);
             }
         }
@@ -522,17 +521,17 @@ pub fn configure_with(
                 continue;
             }
             let ks = raw_k.to_key_string();
-            if (ks == "*" || ks == "**")
-                && let Value::Map(sub) = v
-            {
-                for (leaf, lv) in sub {
-                    if !matches!(lv, Value::Map(_)) {
-                        rg.add_config_keys([format!("{ks}.{leaf}")]);
+            if ks == "*" || ks == "**" {
+                if let Value::Map(sub) = v {
+                    for (leaf, lv) in sub {
+                        if !matches!(lv, Value::Map(_)) {
+                            rg.add_config_keys([format!("{ks}.{leaf}")]);
+                        }
                     }
+                    continue;
                 }
-            } else {
-                rg.add_config_keys([ks]);
             }
+            rg.add_config_keys([ks]);
         }
     }
 
@@ -663,9 +662,6 @@ pub fn configure_from_file<T: ConfluidValue>(
     path: impl AsRef<Path>,
     opts: &ConfigureOptions,
 ) -> Result<ConfigurationReport, ConfluidError> {
-    let raw = load_with(
-        path.as_ref(),
-        &LoadOptions::default().until(Stage::Raw),
-    )?;
+    let raw = load_with(path.as_ref(), &LoadOptions::default().until(Stage::Raw))?;
     configure_with(&[instance.to_confluid_value()], &IndexMap::new(), raw, opts)
 }

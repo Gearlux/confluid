@@ -344,6 +344,7 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
     let extra_bcast_attrs = &opts.broadcast_attrs;
 
     let mut slot_defs = Vec::new();
+    let mut field_let_bindings = Vec::new();
     let mut ctor_inits = Vec::new();
     let mut default_ctor_inits = Vec::new();
     let mut all_have_defaults = true;
@@ -353,8 +354,9 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
 
     match &mut item.fields {
         Fields::Named(named) => {
-            for field in &mut named.named {
+            for (f_idx, field) in named.named.iter_mut().enumerate() {
                 let f_ident = field.ident.clone().expect("named field");
+                let f_tmp = format_ident!("__cf_field_{f_idx}");
                 let f_name = f_ident.to_string();
                 let f_ty = field.ty.clone();
                 let doc = extract_doc(&field.attrs);
@@ -368,7 +370,8 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
                     } else {
                         quote!(::core::default::Default::default())
                     };
-                    ctor_inits.push(quote!(#f_ident: #init_expr));
+                    field_let_bindings.push(quote!(let #f_tmp: #f_ty = #init_expr;));
+                    ctor_inits.push(quote!(#f_ident: #f_tmp));
                     default_ctor_inits.push(quote!(#f_ident: #init_expr));
                     continue;
                 }
@@ -466,8 +469,8 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
                     }
                 };
 
-                ctor_inits.push(quote! {
-                    #f_ident: match __kwargs.shift_remove(#f_name) {
+                field_let_bindings.push(quote! {
+                    let #f_tmp: #f_ty = match __kwargs.shift_remove(#f_name) {
                         ::core::option::Option::Some(__raw_val) => {
                             let __constraints = #constraints_tok;
                             <#f_ty as ::confluid::ConfluidValue>::from_confluid_field(
@@ -480,8 +483,9 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
                             )?
                         }
                         ::core::option::Option::None => { #missing_branch }
-                    }
+                    };
                 });
+                ctor_inits.push(quote!(#f_ident: #f_tmp));
 
                 if let Some(fb) = &fallback_expr_tok {
                     default_ctor_inits.push(quote!(#f_ident: #fb));
@@ -615,6 +619,7 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
                 __loc: ::core::option::Option<&::confluid::YamlLoc>,
             ) -> ::core::result::Result<Self, ::confluid::ConfluidError> {
                 let __mode = if #validate { __mode } else { ::confluid::ValidationMode::Off };
+                #(#field_let_bindings)*
                 #extra_collect_tok
                 ::core::result::Result::Ok(Self {
                     #(#ctor_inits),*

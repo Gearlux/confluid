@@ -13,17 +13,17 @@ use crate::report::ConfigurationReport;
 pub(crate) struct EngineState {
     pub active_context: Option<Arc<Value>>,
     pub report: Option<Arc<Mutex<ConfigurationReport>>>,
-    pub flow_memo: Arc<Mutex<HashMap<usize, Value>>>,
     pub trace_on: bool,
 }
 
 thread_local! {
-    static ENGINE_STATE: RefCell<EngineState> = RefCell::new(EngineState {
-        active_context: None,
-        report: None,
-        flow_memo: Arc::new(Mutex::new(HashMap::new())),
-        trace_on: true,
-    });
+    static ENGINE_STATE: RefCell<EngineState> = const {
+        RefCell::new(EngineState {
+            active_context: None,
+            report: None,
+            trace_on: true,
+        })
+    };
 }
 
 /// Recompute whether `TRACE` diagnostics can reach any configured `loggair` sink.
@@ -99,10 +99,7 @@ pub fn collect_report<R>(f: impl FnOnce() -> R) -> (R, ConfigurationReport) {
         let _guard = Guard(prev);
         f()
     };
-    let final_report = report_arc
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .clone();
+    let final_report = report_arc.lock().unwrap_or_else(|e| e.into_inner()).clone();
     (out, final_report)
 }
 
@@ -124,7 +121,6 @@ pub(crate) fn with_pass_state<R>(
         *st = EngineState {
             active_context: ctx.or_else(|| old.active_context.clone()),
             report: effective_report,
-            flow_memo: memo.clone(),
             trace_on,
         };
         old

@@ -13,7 +13,8 @@ repository `Gearlux/confluid`; the version is `pyproject.toml`'s). Entry points:
 (`to_pydantic`, `parse_param_docs`, `sanitize_schema`, `input_specs` / `output_specs`, the settability predicates).
 Console scripts: `hydraide` (`emit`, `check`, `completion`; `confluid/cli.py`) and `confluid-bake` (`confluid/bake.py`).
 Depends on `pyyaml`, `loggair` and `typing-extensions` only; pydantic, python-dotenv and Click are the extras
-`pydantic`, `env` and `cli`.
+`pydantic`, `env` and `cli`. A native Rust twin lives in `rust/` (crates `confluid` and `confluid-macros`, Rust >=
+1.80; §44).
 
 ## Structure
 
@@ -43,13 +44,15 @@ Everything is in `confluid/`. Layering `fluid → state → broadcast → engine
 | `bake`, `env` | `confluid-bake`; `load_workspace_env` (the `env` extra) |
 
 `editors/vscode/` is the VS Code client of `locate`. `examples/` holds one runnable twin per topic page, plus the
-directory examples `ml_experiments/`, `modular_includes/` and `python_script/`.
+directory examples `ml_experiments/`, `modular_includes/` and `python_script/`. `rust/Cargo.toml` joins `rust/confluid`
+(the nine-pass engine, `bin/hydraide.rs`, `examples/`, and integration suites in `tests/`) and `rust/confluid-macros`
+(`#[configurable]`).
 
 Docs pages: `lifecycle.md` is the map (the nine passes a document goes through; most rules belong to one pass). By
 topic: `targets`, `class-design`, `eager-classes`, `broadcasting`, `scopes`, `interpolation`, `search-paths`,
 `configure`, `serialization`, `plain-format`, `hydraide`, `discovery`, `extending-discovery`, `introspection`,
 `schema-export`, `io-contract`, `validation`, `strict-attrs`, `errors`, `report`, `concurrency`, `performance`,
-`editor`, `api-index`.
+`editor`, `rust`, `api-index`.
 
 ## Architecture decisions
 
@@ -73,7 +76,8 @@ Each is a record of `docs/architecture.md`, by number.
 - Dumping: §41 a dump writes every value · §23 a registrable document spelling · §32 the graph as a Python script ·
   §36 `dump(defaults=True)` · §38 the dump key.
 - Registry and surface: §4 a name may map to several classes · §10 unexercised surface is kept until 1.0 · §37 go to
-  definition · §43 go to definition finds a class by name in its file as it reads now.
+  definition · §43 go to definition finds a class by name in its file as it reads now · §44 native Rust implementation
+  under `rust/` shares on-disk and wire contracts.
 
 ## Rules
 
@@ -400,6 +404,10 @@ Each is a record of `docs/architecture.md`, by number.
 
 - **Tests:** `cd confluid && ../.venv/bin/python -m pytest`; the VS Code client `cd editors/vscode && npm test` (CI's
   Node Tests stage; `npm run test:vscode` runs inside an installed VS Code, a run of your own).
+- **Rust gates,** run with the Python gates whenever `rust/` or a shared grammar or doc changes, from `rust/`:
+  `cargo fmt --all -- --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo test --all-features`,
+  `cargo test`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features`, then `cargo run --example
+  lifecycle_demo` and `cargo run --example polymorphic_di`.
 - **Performance baseline:** `examples/performance.py` and `docs/performance.md` (`CONFLUID_BENCH_PROFILE=1` profiles).
 - **Docs name no other workspace project:** every one depends on confluid. Write "a consuming project", "a CLI
   framework", "a visual editor" (`tests/test_no_private_names.py` holds the private names only).

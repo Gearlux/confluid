@@ -292,8 +292,7 @@ pub trait DynConfigurable: Send + Sync {
     fn debug_label(&self) -> String;
 }
 
-type TraitCasterFn =
-    dyn Fn(TypeId) -> Option<Box<dyn Any + Send + Sync>> + Send + Sync + 'static;
+type TraitCasterFn = dyn Fn(TypeId) -> Option<Box<dyn Any + Send + Sync>> + Send + Sync + 'static;
 
 /// Reference-counted live configurable instance with captured construction metadata.
 ///
@@ -476,13 +475,18 @@ impl Value {
     }
 
     /// Look up a top-level string key in a `Value::Map` and convert it to a concrete Rust type `T`.
-    pub fn get_typed<T: crate::traits::ConfluidValue>(&self, key: &str) -> Result<T, ConfluidError> {
+    pub fn get_typed<T: crate::traits::ConfluidValue>(
+        &self,
+        key: &str,
+    ) -> Result<T, ConfluidError> {
         let map = self.as_map().ok_or_else(|| {
             ConfluidError::config("expected a mapping document to read key from", None)
         })?;
         let val = map
             .get_str(key)
-            .ok_or_else(|| ConfluidError::config(format!("key {key:?} not found in document"), None))?
+            .ok_or_else(|| {
+                ConfluidError::config(format!("key {key:?} not found in document"), None)
+            })?
             .clone();
         T::from_confluid_field(
             val,

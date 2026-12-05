@@ -80,9 +80,9 @@ impl Marks {
         let mod_clean = if self.module.is_empty() {
             "confluid".to_string()
         } else {
-            self.module.replace("::", ".").replace('<', "").replace('>', "")
+            self.module.replace("::", ".").replace(['<', '>'], "")
         };
-        let name_clean = self.name.replace('<', "").replace('>', "");
+        let name_clean = self.name.replace(['<', '>'], "");
         format!("{mod_clean}.{name_clean}")
     }
 }
@@ -695,7 +695,10 @@ impl ConfluidValue for () {
         match val {
             Value::Null => Ok(()),
             other => Err(ConfluidError::construction(
-                format!("{target}.{field}: expected null, got {}", other.short_display()),
+                format!(
+                    "{target}.{field}: expected null, got {}",
+                    other.short_display()
+                ),
                 loc,
             )),
         }
@@ -767,7 +770,10 @@ impl ConfluidValue for bool {
                 })
             }
             other => Err(ConfluidError::construction(
-                format!("{target}.{field}: expected bool, got {}", other.short_display()),
+                format!(
+                    "{target}.{field}: expected bool, got {}",
+                    other.short_display()
+                ),
                 loc,
             )),
         }
@@ -925,11 +931,21 @@ impl ConfluidValue for String {
     ) -> Result<Self, ConfluidError> {
         match val {
             Value::Str(s) => {
-                constraints.check_len_and_pattern(s.chars().count(), Some(&s), target, field, mode, loc)?;
+                constraints.check_len_and_pattern(
+                    s.chars().count(),
+                    Some(&s),
+                    target,
+                    field,
+                    mode,
+                    loc,
+                )?;
                 Ok(s)
             }
             other => Err(ConfluidError::construction(
-                format!("{target}.{field}: expected string, got {}", other.short_display()),
+                format!(
+                    "{target}.{field}: expected string, got {}",
+                    other.short_display()
+                ),
                 loc,
             )),
         }
@@ -1040,7 +1056,10 @@ impl<T: ConfluidValue> ConfluidValue for Vec<T> {
     ) -> Result<Self, ConfluidError> {
         let Value::Seq(items) = val else {
             return Err(ConfluidError::construction(
-                format!("{target}.{field}: expected sequence, got {}", val.short_display()),
+                format!(
+                    "{target}.{field}: expected sequence, got {}",
+                    val.short_display()
+                ),
                 loc,
             ));
         };
@@ -1049,7 +1068,9 @@ impl<T: ConfluidValue> ConfluidValue for Vec<T> {
         let mut out = Vec::with_capacity(items.len());
         for (idx, item) in items.into_iter().enumerate() {
             let sub_field = format!("{field}[{idx}]");
-            out.push(T::from_confluid_field(item, target, &sub_field, &elem_c, mode, loc)?);
+            out.push(T::from_confluid_field(
+                item, target, &sub_field, &elem_c, mode, loc,
+            )?);
         }
         Ok(out)
     }
@@ -1082,7 +1103,14 @@ impl<T: ConfluidValue + Ord> ConfluidValue for BTreeSet<T> {
         loc: Option<&YamlLoc>,
     ) -> Result<Self, ConfluidError> {
         // §28: sets do not coerce accepted strings into numbers/bools.
-        let v = Vec::<T>::from_confluid_field(val, target, field, constraints, ValidationMode::Off, loc)?;
+        let v = Vec::<T>::from_confluid_field(
+            val,
+            target,
+            field,
+            constraints,
+            ValidationMode::Off,
+            loc,
+        )?;
         let _ = mode;
         Ok(v.into_iter().collect())
     }
@@ -1114,7 +1142,14 @@ impl<T: ConfluidValue + Eq + Hash> ConfluidValue for HashSet<T> {
         mode: ValidationMode,
         loc: Option<&YamlLoc>,
     ) -> Result<Self, ConfluidError> {
-        let v = Vec::<T>::from_confluid_field(val, target, field, constraints, ValidationMode::Off, loc)?;
+        let v = Vec::<T>::from_confluid_field(
+            val,
+            target,
+            field,
+            constraints,
+            ValidationMode::Off,
+            loc,
+        )?;
         let _ = mode;
         Ok(v.into_iter().collect())
     }
@@ -1148,7 +1183,10 @@ impl<A: ConfluidValue, B: ConfluidValue> ConfluidValue for (A, B) {
     ) -> Result<Self, ConfluidError> {
         let Value::Seq(mut items) = val else {
             return Err(ConfluidError::construction(
-                format!("{target}.{field}: expected 2-element sequence, got {}", val.short_display()),
+                format!(
+                    "{target}.{field}: expected 2-element sequence, got {}",
+                    val.short_display()
+                ),
                 loc,
             ));
         };
@@ -1205,7 +1243,10 @@ impl<A: ConfluidValue, B: ConfluidValue, C: ConfluidValue> ConfluidValue for (A,
     ) -> Result<Self, ConfluidError> {
         let Value::Seq(mut items) = val else {
             return Err(ConfluidError::construction(
-                format!("{target}.{field}: expected 3-element sequence, got {}", val.short_display()),
+                format!(
+                    "{target}.{field}: expected 3-element sequence, got {}",
+                    val.short_display()
+                ),
                 loc,
             ));
         };
@@ -1356,7 +1397,10 @@ where
     ) -> Result<Self, ConfluidError> {
         let Value::Map(entries) = val else {
             return Err(ConfluidError::construction(
-                format!("{target}.{field}: expected mapping, got {}", val.short_display()),
+                format!(
+                    "{target}.{field}: expected mapping, got {}",
+                    val.short_display()
+                ),
                 loc,
             ));
         };
@@ -1407,7 +1451,8 @@ where
         mode: ValidationMode,
         loc: Option<&YamlLoc>,
     ) -> Result<Self, ConfluidError> {
-        let idx = IndexMap::<K, V>::from_confluid_field(val, target, field, constraints, mode, loc)?;
+        let idx =
+            IndexMap::<K, V>::from_confluid_field(val, target, field, constraints, mode, loc)?;
         Ok(idx.into_iter().collect())
     }
 
@@ -1445,7 +1490,8 @@ where
         mode: ValidationMode,
         loc: Option<&YamlLoc>,
     ) -> Result<Self, ConfluidError> {
-        let idx = IndexMap::<K, V>::from_confluid_field(val, target, field, constraints, mode, loc)?;
+        let idx =
+            IndexMap::<K, V>::from_confluid_field(val, target, field, constraints, mode, loc)?;
         Ok(idx.into_iter().collect())
     }
 
@@ -1548,7 +1594,14 @@ impl<T: Configurable> ConfluidValue for T {
             }
             Value::Target(marker) => {
                 let obj = value_to_object_cell(Value::Target(marker), T::marks().name, field, loc)?;
-                Self::from_confluid_field(Value::Object(obj), target, field, _constraints, mode, loc)
+                Self::from_confluid_field(
+                    Value::Object(obj),
+                    target,
+                    field,
+                    _constraints,
+                    mode,
+                    loc,
+                )
             }
             Value::Map(map) => {
                 let mut kw = IndexMap::with_capacity(map.len());
@@ -1559,7 +1612,10 @@ impl<T: Configurable> ConfluidValue for T {
                 if !kw.is_empty() && T::marks().strict_attrs {
                     let bad = kw.keys().next().cloned().unwrap_or_default();
                     return Err(ConfluidError::construction(
-                        format!("unknown attribute '{bad}' on strict target '{}'", T::marks().name),
+                        format!(
+                            "unknown attribute '{bad}' on strict target '{}'",
+                            T::marks().name
+                        ),
                         loc,
                     ));
                 }
@@ -1616,7 +1672,10 @@ impl<T: Configurable> ConfluidValue for Arc<RwLock<T>> {
                     .cloned()
                     .ok_or_else(|| {
                         ConfluidError::construction(
-                            format!("{target}.{field}: concrete Arc mismatch for '{}'", T::marks().name),
+                            format!(
+                                "{target}.{field}: concrete Arc mismatch for '{}'",
+                                T::marks().name
+                            ),
                             loc,
                         )
                     })

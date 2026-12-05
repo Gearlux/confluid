@@ -299,10 +299,7 @@ fn subschemas_of(obj: &JsonMap<String, JsonValue>) -> Vec<&JsonValue> {
     found
 }
 
-fn find_repeated_defs(
-    schema: &JsonValue,
-    defs: &IndexMap<String, JsonValue>,
-) -> BTreeSet<String> {
+fn find_repeated_defs(schema: &JsonValue, defs: &IndexMap<String, JsonValue>) -> BTreeSet<String> {
     let mut uses: HashMap<String, usize> = HashMap::new();
     let mut pending: Vec<&JsonValue> = vec![schema];
     while let Some(node) = pending.pop() {
@@ -315,22 +312,21 @@ fn find_repeated_defs(
         };
         let effective_ref = if let Some(rn) = ref_name(obj) {
             Some(rn)
-        } else if let Some(all_of) = obj.get("allOf").and_then(JsonValue::as_array)
-            && all_of.len() == 1
-            && let Some(only) = all_of[0].as_object()
-            && only.len() == 1
-        {
-            ref_name(only)
         } else {
-            None
+            obj.get("allOf")
+                .and_then(JsonValue::as_array)
+                .filter(|a| a.len() == 1)
+                .and_then(|a| a[0].as_object())
+                .filter(|o| o.len() == 1)
+                .and_then(ref_name)
         };
         if let Some(name) = effective_ref {
             let count = uses.entry(name.clone()).or_insert(0);
             *count += 1;
-            if *count == 1
-                && let Some(def_body) = defs.get(&name)
-            {
-                pending.push(def_body);
+            if *count == 1 {
+                if let Some(def_body) = defs.get(&name) {
+                    pending.push(def_body);
+                }
             }
         }
         pending.extend(subschemas_of(obj));
@@ -342,24 +338,29 @@ fn find_repeated_defs(
 
 fn merge_into(base: &mut JsonMap<String, JsonValue>, extra: JsonMap<String, JsonValue>) {
     for (k, v) in extra {
-        if k == "properties"
-            && let (Some(JsonValue::Object(base_props)), JsonValue::Object(ext_props)) =
+        if k == "properties" {
+            if let (Some(JsonValue::Object(base_props)), JsonValue::Object(ext_props)) =
                 (base.get_mut(&k), &v)
-        {
-            for (pk, pv) in ext_props {
-                base_props.insert(pk.clone(), pv.clone());
-            }
-        } else if k == "required"
-            && let (Some(JsonValue::Array(base_req)), JsonValue::Array(ext_req)) =
-                (base.get_mut(&k), &v)
-        {
-            for item in ext_req {
-                if !base_req.contains(item) {
-                    base_req.push(item.clone());
+            {
+                for (pk, pv) in ext_props {
+                    base_props.insert(pk.clone(), pv.clone());
                 }
+                continue;
             }
-        } else if !base.contains_key(&k) || matches!(k.as_str(), "description" | "default" | "title")
-        {
+        }
+        if k == "required" {
+            if let (Some(JsonValue::Array(base_req)), JsonValue::Array(ext_req)) =
+                (base.get_mut(&k), &v)
+            {
+                for item in ext_req {
+                    if !base_req.contains(item) {
+                        base_req.push(item.clone());
+                    }
+                }
+                continue;
+            }
+        }
+        if !base.contains_key(&k) || matches!(k.as_str(), "description" | "default" | "title") {
             base.insert(k, v);
         }
     }
@@ -399,15 +400,19 @@ fn deref_node(
 
     // Unwrap single-`$ref` `allOf` wrapper so stand-in keeps its `$defs` name (§39).
     let mut obj = orig_obj.clone();
-    if !obj.contains_key("$ref")
-        && let Some(JsonValue::Array(wrapped)) = obj.get("allOf")
-        && wrapped.len() == 1
-        && let Some(only) = wrapped[0].as_object()
-        && only.len() == 1
-        && let Some(rval) = only.get("$ref").cloned()
-    {
-        obj.remove("allOf");
-        obj.insert("$ref".into(), rval);
+    if !obj.contains_key("$ref") {
+        let single_ref = obj
+            .get("allOf")
+            .and_then(JsonValue::as_array)
+            .filter(|w| w.len() == 1)
+            .and_then(|w| w[0].as_object())
+            .filter(|o| o.len() == 1)
+            .and_then(|o| o.get("$ref"))
+            .cloned();
+        if let Some(rval) = single_ref {
+            obj.remove("allOf");
+            obj.insert("$ref".into(), rval);
+        }
     }
 
     if let Some(name) = ref_name(&obj) {
@@ -441,14 +446,11 @@ fn deref_node(
         let expanded = deref_node(target, defs, stack, repeated, written);
         stack.pop();
 
-        let mut out = expanded
-            .as_object()
-            .cloned()
-            .unwrap_or_else(|| {
-                let mut m = JsonMap::new();
-                m.insert("type".into(), JsonValue::String("object".into()));
-                m
-            });
+        let mut out = expanded.as_object().cloned().unwrap_or_else(|| {
+            let mut m = JsonMap::new();
+            m.insert("type".into(), JsonValue::String("object".into()));
+            m
+        });
         merge_into(&mut out, siblings);
         if repeated.contains(&name) {
             out.insert("title".into(), JsonValue::String(name));
@@ -486,23 +488,27 @@ fn deref_children(
         if k == "$defs" || k == "definitions" {
             continue;
         }
-        if DICT_OF_SCHEMA_KEYS.contains(&k.as_str())
-            && let Some(sub_m) = v.as_object()
-        {
-            let mut nm = JsonMap::new();
-            for (sk, sv) in sub_m {
-                nm.insert(sk.clone(), deref_node(sv, defs, stack, repeated, written));
+        if DICT_OF_SCHEMA_KEYS.contains(&k.as_str()) {
+            if let Some(sub_m) = v.as_object() {
+                let mut nm = JsonMap::new();
+                for (sk, sv) in sub_m {
+                    nm.insert(sk.clone(), deref_node(sv, defs, stack, repeated, written));
+                }
+                out.insert(k.clone(), JsonValue::Object(nm));
+                continue;
             }
-            out.insert(k.clone(), JsonValue::Object(nm));
-        } else if LIST_OF_SCHEMA_KEYS.contains(&k.as_str())
-            && let Some(arr) = v.as_array()
-        {
-            let na: Vec<JsonValue> = arr
-                .iter()
-                .map(|sv| deref_node(sv, defs, stack, repeated, written))
-                .collect();
-            out.insert(k.clone(), JsonValue::Array(na));
-        } else if SINGLE_SCHEMA_KEYS.contains(&k.as_str()) && (v.is_object() || v.is_array()) {
+        }
+        if LIST_OF_SCHEMA_KEYS.contains(&k.as_str()) {
+            if let Some(arr) = v.as_array() {
+                let na: Vec<JsonValue> = arr
+                    .iter()
+                    .map(|sv| deref_node(sv, defs, stack, repeated, written))
+                    .collect();
+                out.insert(k.clone(), JsonValue::Array(na));
+                continue;
+            }
+        }
+        if SINGLE_SCHEMA_KEYS.contains(&k.as_str()) && (v.is_object() || v.is_array()) {
             out.insert(k.clone(), deref_node(v, defs, stack, repeated, written));
         } else {
             out.insert(k.clone(), v.clone());
@@ -597,10 +603,10 @@ fn normalize_node(node: &JsonValue) -> JsonValue {
         }
         obj.insert("properties".into(), JsonValue::Object(np));
     }
-    if let Some(items) = obj.get("items").cloned()
-        && (items.is_object() || items.is_array())
-    {
-        obj.insert("items".into(), normalize_node(&items));
+    if let Some(items) = obj.get("items").cloned() {
+        if items.is_object() || items.is_array() {
+            obj.insert("items".into(), normalize_node(&items));
+        }
     }
     if let Some(JsonValue::Array(pitems)) = obj.get("prefixItems").cloned() {
         obj.insert(
@@ -621,9 +627,11 @@ fn normalize_node(node: &JsonValue) -> JsonValue {
         obj.remove(*strip);
     }
 
-    if let Some(fmt_s) = obj.get("format").and_then(JsonValue::as_str)
-        && !SAFE_FORMATS.contains(&fmt_s)
-    {
+    let bad_format = obj
+        .get("format")
+        .and_then(JsonValue::as_str)
+        .is_some_and(|fmt_s| !SAFE_FORMATS.contains(&fmt_s));
+    if bad_format {
         obj.remove("format");
     }
 

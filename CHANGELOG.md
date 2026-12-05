@@ -6,6 +6,12 @@ All notable changes to confluid are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Native Rust implementation (`rust/confluid` and `rust/confluid-macros`)** with full YAML, scope, interpolation,
+  broadcasting, `configure()`, `dump()` / `dump_key()`, `schema_of` / `sanitize_schema`, `document_notes`, `pkg://`
+  resolution, and `hydraide` (`emit`, `check`, `completion`) wire parity with Python (`docs/rust.md`).
+
 ### Fixed
 
 - **Rust: a class no registry holds is refused in Python's words, at the marker's tag.** `Cannot resolve class:

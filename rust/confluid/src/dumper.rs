@@ -212,9 +212,12 @@ pub fn to_markers_with_memo(value: &Value, memo: &mut HashMap<usize, SharedTarge
             }
             Value::Map(out)
         }
-        Value::Seq(items) => {
-            Value::Seq(items.iter().map(|i| to_markers_with_memo(i, memo)).collect())
-        }
+        Value::Seq(items) => Value::Seq(
+            items
+                .iter()
+                .map(|i| to_markers_with_memo(i, memo))
+                .collect(),
+        ),
         other => other.clone(),
     }
 }
@@ -565,10 +568,7 @@ fn build_dump_node(
     }
 }
 
-fn prepare_dump_root(
-    val: &Value,
-    opts: &DumpOptions,
-) -> (DumpNode, BTreeMap<usize, usize>) {
+fn prepare_dump_root(val: &Value, opts: &DumpOptions) -> (DumpNode, BTreeMap<usize, usize>) {
     let root_val = match val {
         Value::Map(m) => Value::Map(reemit_dotted_positions(m)),
         other => other.clone(),
@@ -615,14 +615,14 @@ fn node_to_dump_key(
         DumpNode::Float(f) => DumpKey::Float(f.to_bits()),
         DumpNode::Str(s) => DumpKey::Str(s.clone()),
         DumpNode::Seq { id, items } => {
-            if let Some(nid) = id
-                && seen_counts.get(nid).copied().unwrap_or(0) > 1
-            {
-                if let Some(&ord) = visited.get(nid) {
-                    return DumpKey::Alias(ord);
+            if let Some(nid) = id {
+                if seen_counts.get(nid).copied().unwrap_or(0) > 1 {
+                    if let Some(&ord) = visited.get(nid) {
+                        return DumpKey::Alias(ord);
+                    }
+                    let next_ord = visited.len();
+                    visited.insert(*nid, next_ord);
                 }
-                let next_ord = visited.len();
-                visited.insert(*nid, next_ord);
             }
             DumpKey::Seq(
                 items
@@ -632,14 +632,14 @@ fn node_to_dump_key(
             )
         }
         DumpNode::Map { id, entries } => {
-            if let Some(nid) = id
-                && seen_counts.get(nid).copied().unwrap_or(0) > 1
-            {
-                if let Some(&ord) = visited.get(nid) {
-                    return DumpKey::Alias(ord);
+            if let Some(nid) = id {
+                if seen_counts.get(nid).copied().unwrap_or(0) > 1 {
+                    if let Some(&ord) = visited.get(nid) {
+                        return DumpKey::Alias(ord);
+                    }
+                    let next_ord = visited.len();
+                    visited.insert(*nid, next_ord);
                 }
-                let next_ord = visited.len();
-                visited.insert(*nid, next_ord);
             }
             DumpKey::Map(
                 entries
@@ -690,8 +690,24 @@ fn needs_yaml_quotes(s: &str) -> bool {
     let first = s.as_bytes()[0];
     if matches!(
         first,
-        b'!' | b'&' | b'*' | b'?' | b'|' | b'>' | b'\'' | b'"' | b'%' | b'@' | b'`' | b'{'
-            | b'}' | b'[' | b']' | b',' | b'#' | b'-' | b':'
+        b'!' | b'&'
+            | b'*'
+            | b'?'
+            | b'|'
+            | b'>'
+            | b'\''
+            | b'"'
+            | b'%'
+            | b'@'
+            | b'`'
+            | b'{'
+            | b'}'
+            | b'['
+            | b']'
+            | b','
+            | b'#'
+            | b'-'
+            | b':'
     ) {
         return true;
     }
@@ -789,7 +805,13 @@ impl<'a> YamlEmitter<'a> {
         Some((name, true))
     }
 
-    fn emit_node(&mut self, node: &DumpNode, indent: usize, inline_allowed: bool, out: &mut String) {
+    fn emit_node(
+        &mut self,
+        node: &DumpNode,
+        indent: usize,
+        inline_allowed: bool,
+        out: &mut String,
+    ) {
         let pad = " ".repeat(indent);
         match node {
             DumpNode::Null => out.push_str("null"),
@@ -798,9 +820,8 @@ impl<'a> YamlEmitter<'a> {
             DumpNode::Float(f) => out.push_str(&format_yaml_float(*f)),
             DumpNode::Str(s) => out.push_str(&format_yaml_string(s)),
             DumpNode::Seq { id, items } => {
-                if let Some(nid) = id
-                    && let Some((anc, is_first)) = self.anchor_for(*nid)
-                {
+                let anchor_hit = id.and_then(|nid| self.anchor_for(nid));
+                if let Some((anc, is_first)) = anchor_hit {
                     if !is_first {
                         out.push('*');
                         out.push_str(&anc);
@@ -816,8 +837,6 @@ impl<'a> YamlEmitter<'a> {
                 } else if items.is_empty() {
                     out.push_str("[]");
                     return;
-                } else if !inline_allowed {
-                    out.push('\n');
                 }
                 for (i, item) in items.iter().enumerate() {
                     if i > 0 || !inline_allowed || id.is_some() {
@@ -827,7 +846,7 @@ impl<'a> YamlEmitter<'a> {
                     match item {
                         DumpNode::Map { id: mid, entries }
                             if !entries.is_empty()
-                                && mid.is_none_or(|m| {
+                                && mid.map_or(true, |m| {
                                     self.seen_counts.get(&m).copied().unwrap_or(0) < 2
                                 }) =>
                         {
@@ -838,7 +857,7 @@ impl<'a> YamlEmitter<'a> {
                             id: sid,
                             items: sub_items,
                         } if !sub_items.is_empty()
-                            && sid.is_none_or(|s| {
+                            && sid.map_or(true, |s| {
                                 self.seen_counts.get(&s).copied().unwrap_or(0) < 2
                             }) =>
                         {
@@ -854,9 +873,8 @@ impl<'a> YamlEmitter<'a> {
                 }
             }
             DumpNode::Map { id, entries } => {
-                if let Some(nid) = id
-                    && let Some((anc, is_first)) = self.anchor_for(*nid)
-                {
+                let anchor_hit = id.and_then(|nid| self.anchor_for(nid));
+                if let Some((anc, is_first)) = anchor_hit {
                     if !is_first {
                         out.push('*');
                         out.push_str(&anc);
@@ -917,14 +935,14 @@ impl<'a> YamlEmitter<'a> {
                         out.push(' ');
                         self.emit_node(v, indent + 2, false, out);
                         out.push('\n');
-                    } else if id.is_some_and(|nid| {
-                        self.seen_counts.get(&nid).copied().unwrap_or(0) >= 2
-                    }) {
+                    } else if id
+                        .is_some_and(|nid| self.seen_counts.get(&nid).copied().unwrap_or(0) >= 2)
+                    {
                         out.push(' ');
-                        self.emit_node(v, indent, false, out);
+                        self.emit_node(v, indent + 2, false, out);
                     } else {
                         out.push('\n');
-                        self.emit_node(v, indent, true, out);
+                        self.emit_node(v, indent + 2, false, out);
                     }
                 }
                 DumpNode::Map { id, entries: sub } => {
@@ -936,9 +954,9 @@ impl<'a> YamlEmitter<'a> {
                         out.push(' ');
                         self.emit_node(v, indent + 2, false, out);
                         out.push('\n');
-                    } else if id.is_some_and(|nid| {
-                        self.seen_counts.get(&nid).copied().unwrap_or(0) >= 2
-                    }) {
+                    } else if id
+                        .is_some_and(|nid| self.seen_counts.get(&nid).copied().unwrap_or(0) >= 2)
+                    {
                         out.push(' ');
                         self.emit_node(v, indent + 2, false, out);
                     } else {
@@ -963,7 +981,10 @@ pub fn dump_value_with(val: &Value, opts: &DumpOptions) -> String {
     };
     let mut out = String::new();
     match &root {
-        DumpNode::Map { id: None, entries } if !entries.is_empty() => {
+        DumpNode::Map { id, entries }
+            if !entries.is_empty()
+                && id.map_or(true, |nid| counts.get(&nid).copied().unwrap_or(0) < 2) =>
+        {
             emitter.emit_map_entries(entries, 0, false, &mut out);
         }
         DumpNode::Seq { id: None, items } if !items.is_empty() => {

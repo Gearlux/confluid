@@ -18,7 +18,7 @@ schema = []
 # Workspace `.env` walking helper (`load_workspace_env`), mirroring `confluid[env]`.
 env = ["dep:dotenvy"]
 # `hydraide` preprocessor CLI (`emit`, `check`, `completion`), mirroring `confluid[cli]`.
-cli = ["dep:clap", "dep:clap_complete", "dep:similar"]
+cli = ["dep:clap", "dep:clap_complete"]
 
 [[bin]]
 name = "hydraide"
@@ -37,10 +37,9 @@ regex = "1.10"
 saphyr-parser = "0.0.5"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["preserve_order"] }
-similar = { version = "2.6", optional = true }
+similar = "2.6"
 thiserror = "2.0"
 toml = "0.8"
 
 [dev-dependencies]
-similar = "2.6"
 tempfile = "3.10"

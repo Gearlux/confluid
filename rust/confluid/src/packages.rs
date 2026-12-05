@@ -76,7 +76,11 @@ fn split_reference(
         parts.push(seg.to_string());
     }
     if parts.is_empty() {
-        return Err(refuse(reference, &format!("names no file of {dist_name}"), loc));
+        return Err(refuse(
+            reference,
+            &format!("names no file of {dist_name}"),
+            loc,
+        ));
     }
     Ok((dist_name.to_string(), parts))
 }
@@ -260,7 +264,10 @@ pub fn resolve_package_reference(
                         return Ok(fs::canonicalize(&target).unwrap_or(target));
                     }
                     return Err(ConfluidError::file_not_found(
-                        format!("{reference}: {raw_dist} ({}) has no {rel_display}", root.display()),
+                        format!(
+                            "{reference}: {raw_dist} ({}) has no {rel_display}",
+                            root.display()
+                        ),
                         loc,
                     ));
                 }

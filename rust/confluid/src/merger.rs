@@ -110,7 +110,10 @@ pub fn deep_merge(base: &ValueMap, overlay: &ValueMap) -> ValueMap {
                 let guard = ex_target.read().unwrap_or_else(|e| e.into_inner());
                 let base_vm = string_map_to_value_map(&guard.kwargs);
                 let merged_vm = deep_merge(&base_vm, ov_map);
-                Value::Target(clone_tuned_marker(&guard, value_map_to_string_map(merged_vm)))
+                Value::Target(clone_tuned_marker(
+                    &guard,
+                    value_map_to_string_map(merged_vm),
+                ))
             }
             (Some(Value::Target(ex_target)), Value::Target(ov_target)) => {
                 let ex_g = ex_target.read().unwrap_or_else(|e| e.into_inner());
@@ -119,7 +122,10 @@ pub fn deep_merge(base: &ValueMap, overlay: &ValueMap) -> ValueMap {
                     let base_vm = string_map_to_value_map(&ex_g.kwargs);
                     let ov_vm = string_map_to_value_map(&ov_g.kwargs);
                     let merged_vm = deep_merge(&base_vm, &ov_vm);
-                    Value::Target(clone_tuned_marker(&ex_g, value_map_to_string_map(merged_vm)))
+                    Value::Target(clone_tuned_marker(
+                        &ex_g,
+                        value_map_to_string_map(merged_vm),
+                    ))
                 } else {
                     preserve_identity_copy(value)
                 }

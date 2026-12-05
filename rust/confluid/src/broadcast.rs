@@ -11,9 +11,7 @@ use indexmap::IndexMap;
 use loggair::get_logger;
 
 use crate::error::{ConfluidError, YamlLoc};
-use crate::fluid::{
-    dotted_positions_of, MapKey, SharedTarget, TargetMarker, Value, ValueMap,
-};
+use crate::fluid::{dotted_positions_of, MapKey, SharedTarget, TargetMarker, Value, ValueMap};
 use crate::merger::{expand_dotted_mapping, shallow_merge_maps, string_map_to_value_map};
 use crate::registry::{global_registry, RegistryEntry};
 use crate::state::{current_context, current_report, refresh_log_gates, trace_enabled};
@@ -102,7 +100,10 @@ impl View {
             if prev != &value {
                 let prev_scope = self.scope_of(&k);
                 let s_str = scope.as_str();
-                let article = if matches!(s_str.as_bytes().first(), Some(b'a' | b'e' | b'i' | b'o' | b'u')) {
+                let article = if matches!(
+                    s_str.as_bytes().first(),
+                    Some(b'a' | b'e' | b'i' | b'o' | b'u')
+                ) {
                     "an"
                 } else {
                     "a"
@@ -254,7 +255,8 @@ pub fn stamp_block_positions(
         if is_glob_key(k) {
             continue;
         }
-        if let (Some(Value::Target(child_t)), Value::Map(sub_m)) = (guard.kwargs.get(k).cloned(), mv)
+        if let (Some(Value::Target(child_t)), Value::Map(sub_m)) =
+            (guard.kwargs.get(k).cloned(), mv)
         {
             stamp_block_positions(&child_t, sub_m, keys_before);
         } else {
@@ -410,7 +412,7 @@ pub fn declares_key(target_spec: &str, key: &str) -> bool {
         || entry.marks.broadcast_attrs.iter().any(|b| b == key)
 }
 
-/// Delivery mode inside [`scan_view`].
+/// Delivery mode inside `scan_view`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Delivery {
     /// Named block / own kwargs / attr recursion.
@@ -518,10 +520,7 @@ impl Receiver {
                     return false;
                 }
                 let tgt_str = t.read().unwrap_or_else(|e| e.into_inner()).target.clone();
-                if same_resolved_target(&tgt_str, self.entry.as_ref()) {
-                    return false;
-                }
-                true
+                !same_resolved_target(&tgt_str, self.entry.as_ref())
             }
             Value::Reference(_) => {
                 let Some(ref acc) = self.acceptable else {
@@ -554,10 +553,7 @@ impl Receiver {
             return false;
         }
         if delivery != Delivery::Addressed {
-            return self
-                .blocked
-                .as_ref()
-                .is_some_and(|blk| !blk.contains(k));
+            return self.blocked.as_ref().is_some_and(|blk| !blk.contains(k));
         }
         true
     }
@@ -653,7 +649,13 @@ pub fn late_bare_keys_per_slot(
         };
         let late: BTreeSet<String> = positions
             .iter()
-            .filter_map(|(k, &idx)| if idx > slot_idx { Some(k.clone()) } else { None })
+            .filter_map(|(k, &idx)| {
+                if idx > slot_idx {
+                    Some(k.clone())
+                } else {
+                    None
+                }
+            })
             .collect();
         out.insert(slot.clone(), late);
     }
@@ -754,7 +756,11 @@ pub fn splice_kwargs_at_slot(
         }
         if !replacements.is_empty() {
             let sc = out.scope_of("**");
-            out.set("**", Value::Map(shallow_merge_maps(&rider, &replacements)), sc);
+            out.set(
+                "**",
+                Value::Map(shallow_merge_maps(&rider, &replacements)),
+                sc,
+            );
         }
     };
 
@@ -837,8 +843,8 @@ struct MergeSink<'a> {
 
 impl<'a> MergeSink<'a> {
     fn new(receiver: &Receiver, self_obj: Option<&'a SharedTarget>) -> Self {
-        let self_loc = self_obj
-            .and_then(|m| m.read().unwrap_or_else(|e| e.into_inner()).yaml_loc.clone());
+        let self_loc =
+            self_obj.and_then(|m| m.read().unwrap_or_else(|e| e.into_inner()).yaml_loc.clone());
         Self {
             cls_name: receiver.cls_name.clone(),
             entry: receiver.entry.clone(),
@@ -852,6 +858,7 @@ impl<'a> MergeSink<'a> {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn apply(
         &mut self,
         key: &str,
@@ -869,10 +876,11 @@ impl<'a> MergeSink<'a> {
         };
         self.merged.set(key.to_string(), value, scope);
         if self.has_report {
-            self.contest
-                .entry(key.to_string())
-                .or_default()
-                .push((origin.to_string(), val_repr, pos));
+            self.contest.entry(key.to_string()).or_default().push((
+                origin.to_string(),
+                val_repr,
+                pos,
+            ));
         }
         if own {
             self.origins.shift_remove(key);
@@ -880,7 +888,13 @@ impl<'a> MergeSink<'a> {
         }
         if trace_enabled() {
             let logger = get_logger("confluid.broadcast");
-            loggair::trace!(logger, "broadcast: {:?} -> {} ({})", key, self.cls_name, origin);
+            loggair::trace!(
+                logger,
+                "broadcast: {:?} -> {} ({})",
+                key,
+                self.cls_name,
+                origin
+            );
         }
         if !self.has_report {
             return;
@@ -948,9 +962,12 @@ impl<'a> MergeSink<'a> {
             loc_str
         );
         if let Some(rep) = current_report() {
-            rep.lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .record_failed(key, &self.cls_name, "unknown-attribute", None);
+            rep.lock().unwrap_or_else(|e| e.into_inner()).record_failed(
+                key,
+                &self.cls_name,
+                "unknown-attribute",
+                None,
+            );
         }
         Ok(())
     }
@@ -1035,12 +1052,8 @@ fn consume_block(
                         .into_iter()
                         .filter_map(|(k, i)| if i < current_pos { Some(k) } else { None })
                         .collect();
-                    let keys_before: BTreeSet<String> = view
-                        .entries
-                        .keys()
-                        .take(current_pos)
-                        .cloned()
-                        .collect();
+                    let keys_before: BTreeSet<String> =
+                        view.entries.keys().take(current_pos).cloned().collect();
                     sink.dict_at_slot(&bk, sub, origin, bare_before, keys_before);
                     continue;
                 }
@@ -1059,14 +1072,30 @@ fn consume_block(
                 && receiver.accepts_value(&bk, bv)
                 && !dotted_protected(&bk, via)
             {
-                sink.apply(&bk, bv.clone(), origin, KeyScope::Exact, false, true, current_pos);
+                sink.apply(
+                    &bk,
+                    bv.clone(),
+                    origin,
+                    KeyScope::Exact,
+                    false,
+                    true,
+                    current_pos,
+                );
             }
             continue;
         }
 
         if receiver.accepts_value(&bk, bv) {
             if !dotted_protected(&bk, via) {
-                sink.apply(&bk, bv.clone(), origin, KeyScope::Exact, false, false, current_pos);
+                sink.apply(
+                    &bk,
+                    bv.clone(),
+                    origin,
+                    KeyScope::Exact,
+                    false,
+                    false,
+                    current_pos,
+                );
             }
         } else if let Value::Target(t) = bv {
             let tgt_s = t.read().unwrap_or_else(|e| e.into_inner()).target.clone();
@@ -1083,12 +1112,28 @@ fn consume_block(
                 }
             } else if receiver.acceptable.is_none() {
                 // BC15: addressed marker on a `**kwargs` target is a constructor argument.
-                sink.apply(&bk, bv.clone(), origin, KeyScope::Exact, false, false, current_pos);
+                sink.apply(
+                    &bk,
+                    bv.clone(),
+                    origin,
+                    KeyScope::Exact,
+                    false,
+                    false,
+                    current_pos,
+                );
             } else {
                 sink.unknown(&bk)?;
             }
         } else if matches!(bv, Value::Reference(_)) && receiver.acceptable.is_none() {
-            sink.apply(&bk, bv.clone(), origin, KeyScope::Exact, false, false, current_pos);
+            sink.apply(
+                &bk,
+                bv.clone(),
+                origin,
+                KeyScope::Exact,
+                false,
+                false,
+                current_pos,
+            );
         } else if matches!(bv, Value::Seq(_))
             && receiver
                 .acceptable
@@ -1096,7 +1141,15 @@ fn consume_block(
                 .map_or(true, |acc| acc.contains(&bk))
         {
             // BC16: addressed list at a declared key is a value regardless of container_kind.
-            sink.apply(&bk, bv.clone(), origin, KeyScope::Exact, false, false, current_pos);
+            sink.apply(
+                &bk,
+                bv.clone(),
+                origin,
+                KeyScope::Exact,
+                false,
+                false,
+                current_pos,
+            );
         } else {
             sink.unknown(&bk)?;
         }
@@ -1145,7 +1198,15 @@ fn consume_own(
                 continue;
             }
         }
-        sink.apply(&k, v.clone(), "own", KeyScope::Exact, true, false, current_pos);
+        sink.apply(
+            &k,
+            v.clone(),
+            "own",
+            KeyScope::Exact,
+            true,
+            false,
+            current_pos,
+        );
     }
     Ok(())
 }
@@ -1187,7 +1248,14 @@ pub fn prepare_kwargs(
                     is_me || holds_marker(v, me)
                 };
                 if at_slot {
-                    consume_own(own_kwargs, pos, parent_context, &receiver, &dotted_stamp, &mut sink)?;
+                    consume_own(
+                        own_kwargs,
+                        pos,
+                        parent_context,
+                        &receiver,
+                        &dotted_stamp,
+                        &mut sink,
+                    )?;
                     self_unrolled = true;
                     if is_me || holds_marker(v, me) {
                         continue;
@@ -1287,9 +1355,8 @@ pub fn prepare_kwargs(
                     let owner = self_key
                         .map(|sk| format!("{sk}."))
                         .unwrap_or_else(|| "<owner>.".to_string());
-                    let loc = self_obj.and_then(|m| {
-                        m.read().unwrap_or_else(|e| e.into_inner()).yaml_loc.clone()
-                    });
+                    let loc = self_obj
+                        .and_then(|m| m.read().unwrap_or_else(|e| e.into_inner()).yaml_loc.clone());
                     return Err(ConfluidError::config(
                         format!(
                             "{k}: {{...}} is ambiguous — the slot `{k}` of {} holds a marker. To set an attribute on that node write `{owner}{k}.<attr>: <value>`; to replace the slot write a marker (`{owner}{k}: !class:...`).",
@@ -1374,6 +1441,9 @@ pub fn broadcast_pool(ctx: &View) -> View {
     pool
 }
 
+/// Callback invoked per broadcast key applied by [`merge_bare_pool_into_kwargs`].
+pub type OnAppliedFn<'a> = dyn FnMut(&str, &Value) + 'a;
+
 /// Merge a bare-key pool into a deferred marker's kwargs in place (the ONE cascade gate).
 pub fn merge_bare_pool_into_kwargs(
     marker_kwargs: &mut IndexMap<String, Value>,
@@ -1381,7 +1451,7 @@ pub fn merge_bare_pool_into_kwargs(
     target_spec: &str,
     protected: &BTreeSet<String>,
     origin: &str,
-    mut on_applied: Option<&mut dyn FnMut(&str, &Value)>,
+    mut on_applied: Option<&mut OnAppliedFn<'_>>,
 ) {
     let entry = resolve_entry_non_strict(target_spec);
     let Some(blocked) = broadcast_blocked_for_entry(entry.as_ref()) else {
@@ -1474,7 +1544,11 @@ pub fn pop_glob_routing(merged: &mut IndexMap<String, Value>, target_spec: &str)
             target_spec,
             &protected,
             ORIGIN_RIDER,
-            if rep_arc.is_some() { Some(&mut cb) } else { None },
+            if rep_arc.is_some() {
+                Some(&mut cb)
+            } else {
+                None
+            },
         );
     }
     pool

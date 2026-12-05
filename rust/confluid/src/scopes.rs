@@ -86,9 +86,8 @@ pub fn parse_default_scopes(
                 loc,
             ));
         };
-        let (k, opt_v) = parse_scope_arg(raw, loc).map_err(|e| {
-            ConfluidError::scope(format!("`default_scopes`: {e}"), loc)
-        })?;
+        let (k, opt_v) = parse_scope_arg(raw, loc)
+            .map_err(|e| ConfluidError::scope(format!("`default_scopes`: {e}"), loc))?;
         let Some(v) = opt_v else {
             return Err(ConfluidError::scope(
                 format!(
@@ -126,7 +125,10 @@ pub fn extract_scope_aliases(
     }
     let Value::Map(alias_map) = raw else {
         return Err(ConfluidError::scope(
-            format!("`scope_aliases` must be a mapping, got {}", raw.short_display()),
+            format!(
+                "`scope_aliases` must be a mapping, got {}",
+                raw.short_display()
+            ),
             loc,
         ));
     };
@@ -166,9 +168,7 @@ pub fn extract_scope_aliases(
 
 fn expand_hierarchy(scope_name: &str) -> Vec<String> {
     let parts: Vec<&str> = scope_name.split('.').collect();
-    (1..=parts.len())
-        .map(|i| parts[..i].join("."))
-        .collect()
+    (1..=parts.len()).map(|i| parts[..i].join(".")).collect()
 }
 
 fn resolve_aliases(
@@ -389,15 +389,8 @@ pub fn refuse_undeclared_bare_scopes(
             continue;
         }
         let fallback_files = declared.files.join(", ");
-        let where_label = source
-            .or_else(|| {
-                if fallback_files.is_empty() {
-                    None
-                } else {
-                    Some(fallback_files.as_str())
-                }
-            })
-            .unwrap_or("the document");
+        let fallback_opt = (!fallback_files.is_empty()).then_some(fallback_files.as_str());
+        let where_label = source.or(fallback_opt).unwrap_or("the document");
         if !declared.listed.is_empty() {
             let listed: Vec<&str> = declared.listed.iter().map(String::as_str).collect();
             return Err(ConfluidError::scope(

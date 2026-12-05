@@ -8,9 +8,7 @@ use loggair::get_logger;
 use regex::Regex;
 
 use crate::error::{ConfluidError, YamlLoc};
-use crate::fluid::{
-    MapKey, ReferenceMarker, SharedTarget, Value, ValueMap, ValueMapExt,
-};
+use crate::fluid::{MapKey, ReferenceMarker, SharedTarget, Value, ValueMap, ValueMapExt};
 use crate::keys::{NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, SCOPE_KEY, TARGET_KEY};
 use crate::merger::deep_merge_kwargs;
 
@@ -233,15 +231,14 @@ pub fn parse_path_segments(path: &str) -> Option<Vec<PathSegment>> {
             } else {
                 segments.push(PathSegment::IdxRef(inner.to_string()));
             }
-        } else if let Some(bare) = caps.get(1) {
+        } else {
+            let bare = caps.get(1)?;
             let text = bare.as_str();
             if int_re.is_match(text) {
                 segments.push(PathSegment::Idx(text.parse::<isize>().ok()?));
             } else {
                 segments.push(PathSegment::Key(text.to_string()));
             }
-        } else {
-            return None;
         }
         pos += full.end();
     }
@@ -398,7 +395,7 @@ pub fn refuse_attribute_reference(
         let first = first_segment(target);
         return Err(ConfluidError::config(
             format!(
-                "!ref:{target} calls the METHOD `{method}` of the object built at `{base}` — method-call references were removed (2026-08, architecture record 19). Compute the value on the consumer side, or expose it as a constructor parameter of the class that needs it and reference the whole object (`!ref:{first}`)."
+                "!ref:{target} calls the METHOD `{method}` of the object built at `{base}` — method-call references are refused (architecture record 19). Compute the value on the consumer side, or expose it as a constructor parameter of the class that needs it and reference the whole object (`!ref:{first}`)."
             ),
             loc,
         ));
@@ -419,7 +416,7 @@ pub fn refuse_attribute_reference(
     let attr = target.rsplit('.').next().unwrap_or(target);
     Err(ConfluidError::config(
         format!(
-            "!ref:{target} reads the ATTRIBUTE `{attr}` of the object built at `{first}` — attribute references were removed (2026-08, architecture record 19). Read the attribute on the consumer side: give `{first}`'s class a selector parameter and reference the whole object (`!ref:{first}`), or write the marker again with the selector set."
+            "!ref:{target} reads the ATTRIBUTE `{attr}` of the object built at `{first}` — attribute references are refused (architecture record 19). Read the attribute on the consumer side: give `{first}`'s class a selector parameter and reference the whole object (`!ref:{first}`), or write the marker again with the selector set."
         ),
         loc,
     ))
@@ -503,11 +500,7 @@ fn find_referent_in_maps(
 pub fn fold_reference_kwargs(document: &mut ValueMap) -> Result<(), ConfluidError> {
     let root_snapshot = document.clone();
 
-    fn walk_node(
-        node: &mut Value,
-        local: &ValueMap,
-        root: &ValueMap,
-    ) -> Result<(), ConfluidError> {
+    fn walk_node(node: &mut Value, local: &ValueMap, root: &ValueMap) -> Result<(), ConfluidError> {
         match node {
             Value::Map(m) => {
                 let local_snap = m.clone();
@@ -633,7 +626,11 @@ impl Resolver {
     }
 
     /// Run Pass 6 over `value`.
-    pub fn resolve(&mut self, value: &Value, local_context: Option<&Value>) -> Result<Value, ConfluidError> {
+    pub fn resolve(
+        &mut self,
+        value: &Value,
+        local_context: Option<&Value>,
+    ) -> Result<Value, ConfluidError> {
         match value {
             Value::Str(s) => {
                 let out = self.interpolate(s, local_context)?;
@@ -679,7 +676,10 @@ impl Resolver {
         }
     }
 
-    fn interpolate_target_kwargs(&mut self, target_arc: &SharedTarget) -> Result<(), ConfluidError> {
+    fn interpolate_target_kwargs(
+        &mut self,
+        target_arc: &SharedTarget,
+    ) -> Result<(), ConfluidError> {
         let ptr = std::sync::Arc::as_ptr(target_arc) as usize;
         if !self.seen_targets.insert(ptr) {
             return Ok(());

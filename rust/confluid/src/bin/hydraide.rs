@@ -14,7 +14,10 @@ use clap::{CommandFactory, Parser, Subcommand, ValueEnum};
 use clap_complete::{generate, Shell as ClapShell};
 
 use confluid::hydraide::{check_with_scopes, emit_with_scopes};
-use confluid::{discover_boolean_scopes, discover_dimension_values, load_with, resolve_config_path, LoadOptions, Stage};
+use confluid::{
+    discover_boolean_scopes, discover_dimension_values, load_with, resolve_config_path,
+    LoadOptions, Stage,
+};
 
 #[derive(Parser)]
 #[command(
@@ -80,19 +83,21 @@ fn resolve_cli_config(raw: &str) -> Result<PathBuf, String> {
 }
 
 fn find_config_for_completion(explicit: Option<&str>) -> Option<PathBuf> {
-    if let Some(c) = explicit
-        && let Ok(p) = resolve_config_path(c, None)
-        && p.is_file()
-    {
-        return Some(p);
+    if let Some(c) = explicit {
+        if let Ok(p) = resolve_config_path(c, None) {
+            if p.is_file() {
+                return Some(p);
+            }
+        }
     }
     if let Ok(comp_words) = std::env::var("COMP_WORDS") {
         for word in comp_words.split_whitespace() {
-            if (word.ends_with(".yaml") || word.ends_with(".yml"))
-                && let Ok(p) = resolve_config_path(word, None)
-                && p.is_file()
-            {
-                return Some(p);
+            if word.ends_with(".yaml") || word.ends_with(".yml") {
+                if let Ok(p) = resolve_config_path(word, None) {
+                    if p.is_file() {
+                        return Some(p);
+                    }
+                }
             }
         }
     }
@@ -196,11 +201,14 @@ fn main() -> ExitCode {
         }
         Commands::Completion { shell } => {
             let mut cmd = Cli::command();
-            let clap_sh = match shell {
-                CompletionShell::Bash => ClapShell::Bash,
-                CompletionShell::Zsh => ClapShell::Zsh,
-                CompletionShell::Fish => ClapShell::Fish,
+            let (guard, clap_sh) = match shell {
+                CompletionShell::Bash => {
+                    ("case $- in *i*) ;; *) return ;; esac\n", ClapShell::Bash)
+                }
+                CompletionShell::Zsh => ("case $- in *i*) ;; *) return ;; esac\n", ClapShell::Zsh),
+                CompletionShell::Fish => ("status is-interactive; or return\n", ClapShell::Fish),
             };
+            print!("{guard}");
             generate(clap_sh, &mut cmd, "hydraide", &mut io::stdout());
             ExitCode::SUCCESS
         }
