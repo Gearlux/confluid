@@ -23,6 +23,10 @@ All notable changes to confluid are documented here. The format follows
   by name. A reference resolved, or a placeholder substituted, inside a `collect_report()` block now marks the
   top-level key it read; a nearer key of the same name that answered leaves the top-level key unused. `configure()`
   counts its own placeholders' reads too. The Rust crate reports the same.
+- **`load(x, context=x)` is `load(x)`.** A document passed as its own context was copied twice and the copies
+  settled apart: the context kept its scope blocks and `include:` unapplied, so `${paths.out}` read `/a` where the
+  active scope set `/fast`, and the report listed `include`, the scope block and a `!ref:paths` mapping as unused.
+  The document named as its own context is now the default, one document.
 
 - **Rust: a class no registry holds is refused in Python's words, at the marker's tag.** `Cannot resolve class:
   pkg.Typo at pipeline.yaml:3:9`: the Rust crate quoted the name, put a selector's detail before the place and wrote it

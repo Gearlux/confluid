@@ -1315,7 +1315,8 @@ def load(
     against it in pass 4 (:mod:`confluid.scopes`). ``context`` is the document
     whose keys broadcast into ``data`` when ``data`` is a fragment of it (a
     marker built by a DI framework: ``load(node, context=document)``); it
-    defaults to ``data`` itself. ``solidify=False`` builds objects but
+    defaults to ``data`` itself, and ``load(x, context=x)`` is ``load(x)``.
+    ``solidify=False`` builds objects but
     suppresses the post-flow ``solidify()`` finalize.
 
     ``return_paths=True`` returns ``(result, paths)``: ``paths`` is every file
@@ -1418,6 +1419,10 @@ def _load(
     scopes: Optional[List[str]],
     solidify: bool,
 ) -> Any:
+    if context is data:
+        # The document named as its own context is the default — ONE document. A second copy would settle
+        # apart: its scopes and includes never applied, its `${a.b}` read unscoped, its reads never reported.
+        context = None
     # ---- passes 1–3: parse, import, include --------------------------------------
     # The base path for a RELATIVE include, and for the post-scope settle below.
     base_path = Path.cwd() / "string.yaml"
