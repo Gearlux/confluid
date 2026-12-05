@@ -330,6 +330,11 @@ Each is a record of `docs/architecture.md`, by number.
 - **`confluid/report.py` is a leaf (stdlib + loggair);** only `ConfigurationReport` and `collect_report` are
   top-level, and every instrumentation site is `if report is not None`-guarded. `materialize()` / `active_context()`
   carry an ambient report into their fresh state and a nested `configure()` adopts it (`docs/report.md`).
+- **A top-level key a `!ref:` (pass 7, `engine._report_top_level_read`) or a `${a.b}` placeholder (pass 6,
+  `Resolver._report_top_level_read`) reads is used** — only when the value read IS that top-level entry, never when a
+  nearer key of the same name answered. `collect_report(report)` continues a given report and never logs its summary
+  (`tests/test_report.py::test_a_top_level_key_a_reference_or_a_placeholder_reads_is_used` and the tests after it;
+  Rust: `tests/configure_dump_hydraide_schema.rs::a_top_level_key_a_reference_or_a_placeholder_reads_is_used`).
 - **An undeclared ADDRESSED key warns and records `unknown-attribute` on both paths;** exempt are a `**kwargs`
   target, a bare key (`unused`, never `failed`) and a declared body slot. `strict_attrs=True` is the only way to
   refuse (`broadcast.refuse_if_undeclared`; it binds `configure()`, and `register()` carries it)
