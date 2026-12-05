@@ -11,8 +11,18 @@ All notable changes to confluid are documented here. The format follows
 - **Native Rust implementation (`rust/confluid` and `rust/confluid-macros`)** with full YAML, scope, interpolation,
   broadcasting, `configure()`, `dump()` / `dump_key()`, `schema_of` / `sanitize_schema`, `document_notes`, `pkg://`
   resolution, and `hydraide` (`emit`, `check`, `completion`) wire parity with Python (`docs/rust.md`).
+- **`collect_report(report)` continues a report it is given,** so a pass split over two blocks is judged as one: a
+  document resolved in the first (`load(…, until="document")`, where its `${a.b}` placeholders read their keys) and
+  built in the second. The caller owns a report it gives, so no block logs its summary (`docs/report.md`).
 
 ### Fixed
+
+- **A top-level key the document itself reads is no longer reported `unused`.** `report.unused` listed
+  `data_dir` for `src: !class:Source {root: !ref:data_dir}`, and `paths` for `root: !ref:paths.root` or
+  `root: ${paths.root}/x`, though the value reached the object: a key counted as used only when an object took it
+  by name. A reference resolved, or a placeholder substituted, inside a `collect_report()` block now marks the
+  top-level key it read; a nearer key of the same name that answered leaves the top-level key unused. `configure()`
+  counts its own placeholders' reads too. The Rust crate reports the same.
 
 - **Rust: a class no registry holds is refused in Python's words, at the marker's tag.** `Cannot resolve class:
   pkg.Typo at pipeline.yaml:3:9`: the Rust crate quoted the name, put a selector's detail before the place and wrote it

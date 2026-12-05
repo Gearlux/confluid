@@ -507,7 +507,9 @@ pub fn configure_with(
         .context
         .clone()
         .unwrap_or_else(|| Value::Map(expanded_initial.clone()));
-    let resolved_cfg = Resolver::new(interp_ctx).resolve(&Value::Map(expanded_initial), None)?;
+    let resolved_cfg = Resolver::new(interp_ctx)
+        .with_report(report_arc.clone())
+        .resolve(&Value::Map(expanded_initial), None)?;
     let Value::Map(config_map) = resolved_cfg else {
         let out = report_arc.lock().unwrap_or_else(|e| e.into_inner()).clone();
         return Ok(out);

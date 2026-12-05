@@ -3,6 +3,7 @@
 //! quoted marker-string refusal, and plain `parse_value`.
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex};
 
 use loggair::get_logger;
 use regex::Regex;
@@ -11,6 +12,8 @@ use crate::error::{ConfluidError, YamlLoc};
 use crate::fluid::{MapKey, ReferenceMarker, SharedTarget, Value, ValueMap, ValueMapExt};
 use crate::keys::{NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, SCOPE_KEY, TARGET_KEY};
 use crate::merger::deep_merge_kwargs;
+use crate::report::ConfigurationReport;
+use crate::state::current_report;
 
 /// Exact prefixes of quoted strings refused as misplaced YAML tags.
 pub const STRING_MARKERS_ALL: &[&str; 6] = &[
@@ -613,15 +616,43 @@ pub struct Resolver {
     context: Value,
     seen_targets: HashSet<usize>,
     resolving_paths: HashSet<String>,
+    /// The report pass 6 counts reads into: a top-level key a `${a.b}` placeholder read is used.
+    report: Option<Arc<Mutex<ConfigurationReport>>>,
 }
 
 impl Resolver {
-    /// Construct a `Resolver` bound to root `context`.
+    /// Construct a `Resolver` bound to root `context`, counting its reads into the active report.
     pub fn new(context: Value) -> Self {
         Self {
             context,
             seen_targets: HashSet::new(),
             resolving_paths: HashSet::new(),
+            report: current_report(),
+        }
+    }
+
+    /// Count this resolver's reads into `report` instead of the active one (`configure`'s own report).
+    pub(crate) fn with_report(mut self, report: Arc<Mutex<ConfigurationReport>>) -> Self {
+        self.report = Some(report);
+        self
+    }
+
+    /// A placeholder read the document's top-level `head`: the report counts that key as used.
+    ///
+    /// Registered as well as marked, since pass 6 runs before the engine registers the document's keys (the used
+    /// flag survives that registration). Only when the value read is the top-level entry: a sibling key of the same
+    /// name that answered the placeholder leaves the top-level key as unused as it was.
+    fn report_top_level_read(&self, head: &str, ctx: &Value) {
+        let Some(report) = &self.report else { return };
+        let (Some(ctx_map), Some(root_map)) = (ctx.as_map(), self.context.as_map()) else {
+            return;
+        };
+        if let Some(top) = root_map.get_str(head) {
+            if ctx_map.get_str(head) == Some(top) {
+                let mut report = report.lock().unwrap_or_else(|e| e.into_inner());
+                report.add_config_keys([head]);
+                report.mark_used(head);
+            }
         }
     }
 
@@ -940,6 +971,7 @@ impl Resolver {
                     }
                 }
                 if let Some(found) = lookup_path_found(name, ctx_opt)? {
+                    self.report_top_level_read(&first_segment(name), ctx_opt);
                     if matches!(found, Value::Map(_) | Value::Seq(_)) {
                         if !self.resolving_paths.insert(name.to_string()) {
                             return Err(ConfluidError::config(

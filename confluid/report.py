@@ -23,7 +23,8 @@ Three buckets:
   in the layering) and strict mode already raises located
   ``ConstructionError``s.
 * **unused** — candidate top-level document keys that matched NOTHING across
-  the whole pass. Candidates are registered explicitly
+  the whole pass: no object took the key, and no ``!ref:`` (pass 7) or
+  ``${a.b}`` placeholder (pass 6) read its top-level entry. Candidates are registered explicitly
   (:meth:`ConfigurationReport.add_config_keys`) and :meth:`mark_used` is a
   no-op for unregistered names, so hoisted routing metadata (EXACT/STRICT
   view entries) can never false-positive.

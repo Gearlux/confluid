@@ -136,6 +136,62 @@ unused_knob: 999
     assert!(!combined.applied.is_empty());
 }
 
+#[configurable]
+#[derive(Debug)]
+pub struct ReadSource {
+    #[confluid(default = String::new())]
+    pub root: String,
+}
+
+#[test]
+fn a_top_level_key_a_reference_or_a_placeholder_reads_is_used() {
+    for (document, root) in [
+        (
+            "data_dir: /a\nsrc: !class:ReadSource\n  root: !ref:data_dir\n",
+            "/a",
+        ),
+        (
+            "paths:\n  root: /a\nsrc: !class:ReadSource\n  root: !ref:paths.root\n",
+            "/a",
+        ),
+        (
+            "paths:\n  root: /a\nsrc: !class:ReadSource\n  root: ${paths.root}/x\n",
+            "/a/x",
+        ),
+    ] {
+        let (tree, report) = collect_report(|| load(format!("{document}ghost: 9\n")).unwrap());
+        let src: Shared<ReadSource> = tree.get_typed("src").unwrap();
+        assert_eq!(src.read().unwrap().root, root, "{document}");
+        assert_eq!(report.unused(), vec!["ghost".to_string()], "{document}");
+    }
+    // A key nothing reads stays unused; so does one a nearer key of the same name answered for.
+    for (document, unused) in [
+        ("data_dir: /a\nsrc: !class:ReadSource\n  root: /b\n", vec!["data_dir"]),
+        (
+            "data_dir: /a\ngroup:\n  data_dir: /near\n  src: !class:ReadSource\n    root: !ref:data_dir\n",
+            vec!["data_dir"],
+        ),
+        (
+            "paths:\n  root: /a\nsettings:\n  paths:\n    root: /near\n  where: ${paths.root}\n",
+            vec!["paths", "settings"],
+        ),
+    ] {
+        let (_, report) = collect_report(|| load(document).unwrap());
+        assert_eq!(report.unused(), unused, "{document}");
+    }
+    // `configure()` counts a key its own placeholder reads.
+    let model = new_shared(ModelCfg {
+        layers: 6,
+        dropout: 0.1,
+        widths: vec![],
+        use_flash: false,
+        solidified: 0,
+    });
+    let report = configure(&model, "hp:\n  layers: 9\nlayers: ${hp.layers}\n").unwrap();
+    assert_eq!(model.read().unwrap().layers, 9);
+    assert!(report.unused().is_empty(), "{:?}", report.unused());
+}
+
 #[test]
 fn dump_round_trip_dump_key_anchors_and_custom_spelling() {
     let shared_model = new_shared(ModelCfg {

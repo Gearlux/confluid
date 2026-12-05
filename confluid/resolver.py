@@ -35,6 +35,7 @@ from loggair import get_logger
 
 from confluid.exceptions import ConfigurationError
 from confluid.keys import NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, SCOPE_KEY, TARGET_KEY
+from confluid.report import ConfigurationReport
 
 logger = get_logger("confluid.resolver")
 
@@ -590,8 +591,10 @@ def fold_reference_kwargs(document: Dict[str, Any]) -> None:
 class Resolver:
     """Resolves references (!ref), environment variables (${ENV} / bare $VAR), and deep keys."""
 
-    def __init__(self, context: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, context: Optional[Dict[str, Any]] = None, report: Optional[ConfigurationReport] = None) -> None:
         self.context = context or {}
+        # The report pass 6 counts reads into: a top-level key a ``${a.b}`` placeholder read is used.
+        self.report = report
         self._kwargs_seen: Set[int] = set()
         self._resolving: Set[int] = set()
 
@@ -971,6 +974,7 @@ class Resolver:
                             )
                     found = self._lookup_path_found(name, ctx)
                     if found is not PATH_MISS:
+                        self._report_top_level_read(_first_segment(name), ctx)
                         if isinstance(found, (dict, list)):
                             if id(found) in self._resolving:
                                 raise ConfigurationError(
@@ -991,6 +995,17 @@ class Resolver:
         if default_val is not None:
             return self._resolve_fallback(default_val, local_context)
         return None, False
+
+    def _report_top_level_read(self, head: str, ctx: Dict[str, Any]) -> None:
+        """A placeholder read the document's top-level ``head``: the report counts that key as used.
+
+        Registered as well as marked, since pass 6 runs before the engine registers the document's keys (the used flag
+        survives that registration). Only when the value read IS the top-level entry: a sibling key of the same name
+        that answered the placeholder leaves the top-level key as unused as it was.
+        """
+        if self.report is not None and head in self.context and ctx.get(head) is self.context[head]:
+            self.report.add_config_keys((head,))
+            self.report.mark_used(head)
 
     def _parse_primitive(self, value: str) -> Any:
         """Convert string to appropriate Python primitive."""

@@ -100,7 +100,7 @@ def configure(
         logger.warning(f"configure(): config is a {type(config).__name__}, not a mapping; nothing applied{hint}")
         return report
     config = expand_dotted_keys(hoist_marker_placeholders(config))
-    config = Resolver(context=context if context is not None else config).resolve(config)
+    config = Resolver(context=context if context is not None else config, report=report).resolve(config)
 
     # Register unused-tracking candidates: every top-level config key (dotted keys already
     # expanded to their block, which is what pass 7 marks used) is an override candidate —

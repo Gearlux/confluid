@@ -13,7 +13,7 @@ that won.
 
 from typing import Any, Optional
 
-from confluid import collect_report, configurable, configure, load
+from confluid import ConfigurationReport, collect_report, configurable, configure, load
 
 
 @configurable
@@ -83,8 +83,34 @@ ghost: 2
     assert {(a.key, a.origin) for a in pass_report.applied} >= {("lr", "bare"), ("epochs", "bare")}
     assert pass_report.unused == ["ghost"]
 
+    reads_and_a_continued_report()
     explain_the_contest()
     print("OK")
+
+
+def reads_and_a_continued_report() -> None:
+    """A top-level key the document itself reads is used — a ``!ref:`` or a ``${a.b}`` placeholder read it.
+
+    ``collect_report(report)`` continues a report across two blocks, so a placeholder read in the first (where the
+    document is resolved) and the objects built in the second are judged as one pass.
+    """
+    document = """
+paths:
+  out: /runs
+run_name: demo
+trainer: !class:Trainer
+  model: !class:Model
+    name: !ref:run_name
+log_dir: ${paths.out}/logs
+ghost: 3
+"""
+    report = ConfigurationReport()
+    with collect_report(report):
+        resolved = load(document, until="document")  # ${paths.out} reads `paths` here ...
+    with collect_report(report):
+        tree = load(resolved)  # ... and !ref:run_name reads `run_name` here
+    assert tree["log_dir"] == "/runs/logs" and tree["trainer"].model.name == "demo"
+    assert report.unused == ["log_dir", "ghost"], "read keys count as used; nothing reads `log_dir` or `ghost`"
 
 
 def explain_the_contest() -> None:

@@ -49,7 +49,7 @@ plugs into the passes, and from the eight names most configs need:
 | Name | One line |
 |---|---|
 | `ConfigurationReport` | Applied / failed / unused keys for one pass; `.explain(key)` shows why a key has its value |
-| `collect_report` | Context manager collecting a report across `load`/`flow` |
+| `collect_report` | Context manager collecting a report across `load`/`flow`; `collect_report(report)` continues a given one |
 
 ## Settability & broadcasting — [Broadcasting & Ordered Matching](broadcasting.md)
 

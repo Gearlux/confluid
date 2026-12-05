@@ -47,6 +47,7 @@ from confluid.scopes import (
     refuse_undeclared_bare_scopes,
     resolve_scopes,
 )
+from confluid.state import _active_report
 
 logger = get_logger("confluid.loader")
 
@@ -1486,7 +1487,7 @@ def _load(
     if context is not None and isinstance(context, dict):
         context = expand_dotted_keys(hoist_marker_placeholders(context))
     interp_context = context if context is not None else (data if isinstance(data, dict) else None)
-    resolver = Resolver(context=interp_context or {})
+    resolver = Resolver(context=interp_context or {}, report=_active_report())
     data = resolver.resolve(data)
     if context is not None:
         context = resolver.resolve(context)

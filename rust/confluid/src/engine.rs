@@ -431,6 +431,7 @@ fn settle_reference(
         if let Some(m) = ctx.as_map() {
             if let Some(hit) = m.get_str(target) {
                 if !is_self(hit) {
+                    report_top_level_read(target, ctx, &root_val);
                     return flow_recursive(hit, parent_context, None, None, flow_memo);
                 }
             }
@@ -459,6 +460,7 @@ fn settle_reference(
     for ctx in [&scope_val, &root_val] {
         if let Some(found) = lookup_path_found(target, ctx)? {
             if !is_self(&found) {
+                report_top_level_read(&first, ctx, &root_val);
                 return if matches!(
                     found,
                     Value::Target(_) | Value::Reference(_) | Value::Map(_) | Value::Seq(_)
@@ -477,6 +479,27 @@ fn settle_reference(
         ),
         ref_m.yaml_loc.as_ref(),
     ))
+}
+
+/// A reference read the document's top-level `head`: the active report counts that key as used.
+///
+/// Only when the value read is the top-level entry: a nearer key of the same name that answered the reference
+/// leaves the top-level key as unused as it was.
+fn report_top_level_read(head: &str, ctx: &Value, root: &Value) {
+    let Some(report) = current_report() else {
+        return;
+    };
+    let (Some(ctx_map), Some(root_map)) = (ctx.as_map(), root.as_map()) else {
+        return;
+    };
+    if let Some(top) = root_map.get_str(head) {
+        if ctx_map.get_str(head) == Some(top) {
+            report
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .mark_used(head);
+        }
+    }
 }
 
 fn unescape_str(s: &str) -> String {

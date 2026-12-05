@@ -317,6 +317,85 @@ def test_collect_report_nesting_reuses_outer_report() -> None:
             assert inner is outer
 
 
+# --- a top-level key a reference or a placeholder reads is used ------------------
+
+
+def _register_source() -> None:
+    @configurable
+    class Source:
+        def __init__(self, root: str = ""):
+            self.root = root
+
+
+@pytest.mark.parametrize(
+    "document, root",
+    [
+        ("data_dir: /a\nsrc: !class:Source\n  root: !ref:data_dir\n", "/a"),
+        ("paths:\n  root: /a\nsrc: !class:Source\n  root: !ref:paths.root\n", "/a"),
+        ("paths:\n  root: /a\nsrc: !class:Source\n  root: ${paths.root}/x\n", "/a/x"),
+    ],
+    ids=["reference", "reference-path", "placeholder"],
+)
+def test_a_top_level_key_a_reference_or_a_placeholder_reads_is_used(document: str, root: str) -> None:
+    _register_source()
+    with collect_report() as report:
+        tree = load(f"{document}ghost: 9\n")
+    assert tree["src"].root == root
+    assert report.unused == ["ghost"]
+
+
+def test_a_top_level_key_nothing_reads_stays_unused() -> None:
+    _register_source()
+    with collect_report() as report:
+        load("data_dir: /a\nsrc: !class:Source\n  root: /b\n")
+    assert report.unused == ["data_dir"]
+
+
+def test_a_reference_a_nearer_key_answers_leaves_the_top_level_key_unused() -> None:
+    _register_source()
+    document = "data_dir: /a\ngroup:\n  data_dir: /near\n  src: !class:Source\n    root: !ref:data_dir\n"
+    with collect_report() as report:
+        tree = load(document)
+    assert tree["group"]["src"].root == "/near"
+    assert report.unused == ["data_dir"]
+
+
+def test_a_placeholder_a_sibling_key_answers_leaves_the_top_level_key_unused() -> None:
+    with collect_report() as report:
+        tree = load("paths:\n  root: /a\nsettings:\n  paths:\n    root: /near\n  where: ${paths.root}\n")
+    assert tree["settings"]["where"] == "/near"
+    assert report.unused == ["paths", "settings"]
+
+
+def test_configure_counts_a_key_its_placeholder_reads() -> None:
+    Model = _model_cls()
+    model = Model()
+    report = configure(model, config={"hp": {"lr": 0.5}, "lr": "${hp.lr}"})
+    assert model.lr == 0.5
+    assert report.unused == []
+
+
+def test_collect_report_continues_a_report_it_is_given(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A read in one block and the build in a later one judge the same keys: the placeholder that read ``paths`` ran
+    in the first block, the objects were built in the second."""
+    import confluid.report as report_module
+    from confluid.state import _ENGINE_STATE
+
+    lines: list[str] = []
+    monkeypatch.setattr(report_module, "logger", SimpleNamespace(debug=lambda msg: lines.append(msg)))
+    _register_source()
+    report = ConfigurationReport()
+    with collect_report(report) as first:
+        document = load("paths:\n  root: /a\nsrc: !class:Source\n  root: ${paths.root}\nghost: 9\n", until="document")
+    assert first is report and _ENGINE_STATE.get().report is None
+    with collect_report(report) as second:
+        tree = load(document)
+    assert second is report
+    assert tree["src"].root == "/a"
+    assert report.unused == ["ghost"]
+    assert lines == []  # the caller owns a report it gave: no block logs its summary
+
+
 def test_no_report_active_is_default() -> None:
     from confluid.state import _ENGINE_STATE
 

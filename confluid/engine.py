@@ -623,6 +623,7 @@ def _settle_reference(ref: Reference, parent_context: Optional[Dict[str, Any]]) 
 
     for ctx in (scope, root):
         if target in ctx and ctx[target] is not ref:
+            _report_top_level_read(target, ctx, root)
             return _flow_recursive(ctx[target], parent_context=parent_context)
     if target in scope or target in root:
         raise ReferenceResolutionError(
@@ -633,6 +634,7 @@ def _settle_reference(ref: Reference, parent_context: Optional[Dict[str, Any]]) 
     for ctx in (scope, root):
         found = Resolver(context=ctx)._lookup_path_found(target, ctx)
         if found is not PATH_MISS and found is not ref:
+            _report_top_level_read(_first_key(target), ctx, root)
             return (
                 _flow_recursive(found, parent_context=parent_context)
                 if isinstance(found, (Fluid, dict, list))
@@ -652,6 +654,17 @@ def _first_key(target: str) -> str:
     from confluid.resolver import _first_segment
 
     return _first_segment(target)
+
+
+def _report_top_level_read(head: str, ctx: Any, root: Any) -> None:
+    """A reference read the document's top-level ``head``: the active report counts that key as used.
+
+    Only when the value read IS the top-level entry: a nearer key of the same name that answered the reference
+    leaves the top-level key as unused as it was.
+    """
+    report = _ENGINE_STATE.get().report
+    if report is not None and head in root and ctx.get(head) is root[head]:
+        report.mark_used(head)
 
 
 #: The DEFERRED-build cache — ONE remembered ``(fingerprint, object)`` per
