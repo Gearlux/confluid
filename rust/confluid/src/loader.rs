@@ -669,7 +669,8 @@ fn place_at_properties(text: &str, events: &mut [(Event<'_>, Span)]) {
 
 /// The char index where a node's properties start: walking back from where the parser placed
 /// the node, over whitespace (and a flow collection's opening bracket), the tag ending in
-/// `suffix`, then the anchor. `None` when the text before is not those properties.
+/// `suffix`, then the anchor. A token starts after whitespace or a flow indicator (`[`, `{`,
+/// `,`): a marker written first in a flow sequence, `[!class:X {}]`, is placed at its tag. `None` when the text before is not those properties.
 fn properties_start(
     chars: &[char],
     start: usize,
@@ -688,7 +689,10 @@ fn properties_start(
             end -= 1;
         }
         let mut begin = end;
-        while begin > 0 && !chars[begin - 1].is_whitespace() {
+        while begin > 0
+            && !chars[begin - 1].is_whitespace()
+            && !matches!(chars[begin - 1], '[' | '{' | ',')
+        {
             begin -= 1;
         }
         let token: String = chars[begin..end].iter().collect();

@@ -66,6 +66,17 @@ fn a_marker_in_a_list_is_named_at_its_tag() {
 }
 
 #[test]
+fn a_marker_in_a_flow_sequence_is_named_at_its_tag() {
+    assert_eq!(
+        refusal(
+            "flowseq.yaml",
+            "xs: [!class:tests.Nowhere {}, !class:tests.Other {k: 1}]\n"
+        ),
+        "Cannot resolve class: tests.Nowhere at flowseq.yaml:1:6"
+    );
+}
+
+#[test]
 fn a_selector_miss_names_the_place_then_the_resolved_selector() {
     assert_eq!(
         refusal(
