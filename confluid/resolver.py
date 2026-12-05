@@ -423,7 +423,7 @@ def refuse_attribute_reference(target: str, context: Optional[Dict[str, Any]], w
     if call is not None:
         raise ConfigurationError(
             f"!ref:{target}{where} calls the METHOD `{call.group('name')}` of the object built at "
-            f"`{call.group('base')}` — method-call references were removed (2026-08, architecture record 19). "
+            f"`{call.group('base')}` — method-call references are refused (architecture record 19). "
             "Compute the value on the consumer side, or expose it as a constructor parameter of the class "
             f"that needs it and reference the whole object (`!ref:{_first_segment(target)}`)."
         )
@@ -436,7 +436,7 @@ def refuse_attribute_reference(target: str, context: Optional[Dict[str, Any]], w
     attr = target.rsplit(".", 1)[-1] if "." in target else target
     raise ConfigurationError(
         f"!ref:{target}{where} reads the ATTRIBUTE `{attr}` of the object built at `{first}` — attribute "
-        "references were removed (2026-08, architecture record 19). Read the attribute on the consumer side: "
+        "references are refused (architecture record 19). Read the attribute on the consumer side: "
         f"give `{first}`'s class a selector parameter and reference the whole object (`!ref:{first}`), or "
         "write the marker again with the selector set."
     )
