@@ -210,11 +210,9 @@ def settle(data: Any, *, context: Optional[Dict[str, Any]] = None) -> Any:
     ``materialize(data, solidify=False)`` is the instantiate-but-cheap
     counterpart; prefer it unless you specifically need un-built markers.
 
-    A *dotted* reference (``${ref:a.b}`` — attribute/method access) stays a
-    ``Reference`` here, exactly as a plain whole-object ``${ref:name}`` does:
-    reading ``split.train`` would mean BUILDING ``split``, and this function
-    constructs nothing. Use ``load()`` when you want the attribute's value —
-    it still resolves it off ONE shared instance.
+    A whole-object ``${ref:name}`` stays a ``Reference`` here: this function
+    constructs nothing. A dotted reference (``${ref:a.b}``) reads an attribute
+    of a built object and is refused, here as in ``load()``.
     """
     ctx = context if context is not None else (data if isinstance(data, dict) else None)
     clear_pass_caches()

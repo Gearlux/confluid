@@ -139,11 +139,10 @@ def configurable(
         constant: When ``True``, stamp ``__confluid_constant__`` on the class.
             Marks a class whose instances (and declared ``@output`` properties)
             are a PURE function of the constructor config — no I/O, no record
-            input, no hidden state. An exporter may fold/hoist such a value
-            producer into a static config: a graph exporter hoists a constant
-            value node as a top-level ``_target_:`` entry and rewires its
-            consumers via dotted ``${ref:<name>.<output>}`` instead of
-            dropping the wired values. Mutually exclusive with ``random``.
+            input, no hidden state. An exporter may fold such a value producer
+            into a static config instead of dropping the wired values; a dotted
+            ``${ref:<name>.<output>}`` reads an attribute of a built object and
+            is refused. Mutually exclusive with ``random``.
         eager: When ``True``, stamp ``__confluid_eager__`` on the class.
             Declares that the constructor does REAL WORK from its params
             (a plain/normal Python class, deliberately outside the
