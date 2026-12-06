@@ -560,8 +560,8 @@ def test_explain_covers_a_markers_own_kwarg_losing_to_a_later_bare_key() -> None
 def test_explain_agrees_across_the_load_and_configure_paths() -> None:
     """One rule, one explanation — the two paths must not answer differently.
 
-    The ordered-merge rule was implemented twice before 2026-08-03 and the copies
-    diverged four ways in a day. A diagnostic that reported the contest differently
+    When the ordered-merge rule was implemented twice, the copies diverged four
+    ways in a day. A diagnostic that reported the contest differently
     per path would be the same failure wearing a different hat.
     """
     _Tuned = _tuned_cls()
@@ -657,14 +657,14 @@ def test_an_uncontested_key_still_explains_itself_and_stores_no_candidates() -> 
 # An undeclared key is reported on BOTH paths (B1)
 # --------------------------------------------------------------------------------------
 #
-# One typo, three behaviours, until 2026-08-12: `load()` with the key on the marker
+# One typo had three behaviours: `load()` with the key on the marker
 # SET it silently; `load()` with the key in a class block IGNORED it silently; only
 # `configure()` reported it. The load path's sink justified its silence with
 # "constructor validation is this path's typo enforcement" — measured false: the key
 # is not a ctor param, so `_ctor_params` filters it out and it reaches a post-init
 # setattr, going AROUND the constructor. Validation never sees it.
 #
-# B1 (chosen 2026-08-12 over full parity): both load-path forms now WARN and record a
+# B1 (chosen over full parity): both load-path forms WARN and record a
 # ``unknown-attribute`` failure, and the own-kwarg form still APPLIES the value. The
 # post-init attribute mechanism is documented behaviour — `_apply_post_init_attrs`
 # exists to assign kwargs the constructor did not take — so B1 makes it audible

@@ -301,7 +301,7 @@ def test_a_fresh_head_class_address_written_AFTER_the_marker_wins(spelling: str)
 
 # --------------------------------------------------------------------------- #
 # D7 — a '**' RIDER is a bare delivery and orders by ITS document position
-# (adjudicated 2026-08-10; docs/architecture.md record 8). The rider cells were
+# (adjudicated; docs/architecture.md record 8). The rider cells were
 # position-INSENSITIVE on both paths with OPPOSITE winners: the load path's
 # late-keys set could not see rider contents at all (the mapping always won),
 # the configure scan's beaten set skipped every dict entry including the rider
@@ -360,7 +360,7 @@ def test_configure_orders_a_rider_against_a_block_like_the_load_path(document: s
 
 
 # --------------------------------------------------------------------------- #
-# A grouping dict is transparent for POSITION too (review 2026-08-19 BC2 / BC9).
+# A grouping dict is transparent for POSITION too (BC2 / BC9).
 #
 # The docs say a plain grouping dict "consumes no nesting level"; its entries
 # are therefore spliced into the parent view AT THE GROUP KEY'S SLOT — never
@@ -410,7 +410,7 @@ def test_a_key_restated_inside_a_group_lands_at_the_GROUPS_later_position() -> N
 
 # --------------------------------------------------------------------------- #
 # A dotted key landing DIRECTLY on a marker's kwarg competes at the DOTTED
-# LINE's position — per key (review 2026-08-19 BC4, user ruling 2026-08-19,
+# LINE's position — per key (BC4, user ruling,
 # "option B").
 #
 # Pass 6 folds `t.lr: 9.0` into the marker's kwargs, which used to move the
@@ -466,7 +466,7 @@ def test_the_dotted_position_survives_the_document_stage() -> None:
 
 
 def test_a_later_marker_replaces_an_earlier_dotted_head() -> None:
-    """PA24, ruled AS-DESIGNED (user ruling 2026-08-20, option a): re-declaring a
+    """PA24, ruled AS-DESIGNED (user ruling, option a): re-declaring a
     node replaces it — `s.lr: 1` written BEFORE `s: !class:Stage` is the earlier
     spec of a node the later marker re-declares; written AFTER, it tunes."""
 

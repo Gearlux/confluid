@@ -328,8 +328,8 @@ def test_lazy_annotation_is_unwrapped_and_recorded() -> None:
     field = Model.model_fields["optimizer"]
     assert getattr(field.annotation, "__metadata__", ()) == ()  # no Annotated wrapper
     assert Fluid in get_args(field.annotation)
-    # The deferred-slot answer stays the CLASS-side authority (the model-side
-    # stamp was a parallel mechanism nobody consumed — removed 2026-08-13).
+    # The deferred-slot answer is the CLASS-side authority; the model carries no
+    # parallel stamp.
     from confluid.partial import partial_param_names
 
     assert "optimizer" in partial_param_names(HasOptim)
@@ -624,11 +624,9 @@ def test_the_partial_body_slot_scan_agrees_with_the_schema_today() -> None:
 def test_slots_reports_a_body_slots_DECLARED_type() -> None:
     """The gap the consolidation closed, pinned from the other side.
 
-    ``introspect.slots()`` is the ONE slot enumeration, and until 2026-08-12 it
-    carried names and kinds only — a body slot's ``annotation`` was ``Any`` even
-    where the class plainly declared ``Optional[str]``. Nothing was broken by that
-    (no reader asked), but two other scans resolved the same annotations privately
-    and nothing checked they agreed, across 163 production body slots.
+    ``introspect.slots()`` is the ONE slot enumeration, and it carries a body slot's
+    declared ``annotation`` (``Optional[str]``, not ``Any``), so no other scan resolves
+    the same annotations privately where nothing checks they agree.
 
     An unannotated slot is still ``Any``: that is the class's own answer, not a
     missing one.
@@ -920,8 +918,8 @@ def test_a_validated_sequence_is_re_iterable_while_an_iterable_is_not() -> None:
 
 # ---------------------------------------------------------------------------
 # A class must never become unconstructable because of its schema mirror, and
-# the mirror must JSON-schema whatever pydantic can validate (review 2026-08-19
-# N1 / N2 / N3 / N9 / N10 / N11). Module-scope fixtures: get_type_hints needs
+# the mirror must JSON-schema whatever pydantic can validate
+# (N1 / N2 / N3 / N9 / N10 / N11). Module-scope fixtures: get_type_hints needs
 # module globals.
 # ---------------------------------------------------------------------------
 
@@ -1081,7 +1079,7 @@ def test_a_bare_collections_abc_callable_param_json_schemas() -> None:
 
 
 def test_a_marker_default_reaches_the_schema_in_plain_format_without_a_warning() -> None:
-    """N15 (review 2026-08-19) — the canonical deferred-slot spelling warned on
+    """N15 — the canonical deferred-slot spelling warned on
     every model_json_schema() and the default vanished; it is published as the
     plain-format form now, silently."""
     import warnings as _warnings

@@ -1,7 +1,7 @@
 """confluid names neither helios nor waivefront: its code, tests and docs illustrate with a general taidal project.
 
 confluid serves every domain, where the signal domain (waivefront) and a private bridge (helios) mean nothing.
-Root ``AGENTS.md`` → "General Projects Name Neither Helios Nor Waivefront" (user ruling 2026-10-19).
+Root ``AGENTS.md`` → "General Projects Name Neither Helios Nor Waivefront" (user ruling).
 """
 
 from __future__ import annotations

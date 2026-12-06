@@ -344,7 +344,7 @@ def _folds_case(folder: Path) -> bool:
 def test_on_a_disk_that_folds_case_a_key_matches_the_spelling_the_include_resolves_to(tmp_path: Path) -> None:
     """The documented limit (``docs/interpolation.md`` → "Spelling"): a key is the RESOLVED path, and resolving keeps
     the include's own spelling — so on a disk that ignores case, ``Prep.steps.yaml`` and ``prep.steps.yaml`` are one
-    file to the disk but two keys to ``texts``. Measured 2026-09-30 (macOS APFS): the key spelled like the DISK file
+    file to the disk but two keys to ``texts``. Measured (macOS APFS): the key spelled like the DISK file
     while the include spells it in lower case was silently not used — the disk text was read."""
     if not _folds_case(tmp_path):
         pytest.skip("needs a filesystem that ignores case (macOS APFS, Windows NTFS)")

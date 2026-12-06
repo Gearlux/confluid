@@ -231,7 +231,7 @@ def test_construction_does_not_rerun_the_precedence_rule() -> None:
 
 
 # ---------------------------------------------------------------------------
-# ENG-7 / ENG-16 (review 2026-08-19) — construction-time behaviour of markers on
+# ENG-7 / ENG-16 — construction-time behaviour of markers on
 # unregistered targets and of ctor-DEFAULT markers.
 # ---------------------------------------------------------------------------
 
@@ -294,7 +294,7 @@ class _KwargsThirdParty:
 
 def test_a_BARE_key_reaching_an_unregistered_kwargs_target_is_dropped_SILENTLY(monkeypatch: Any) -> None:
     """A bare key is offered to every node and matches nothing on most of them — never a typo.
-    Measured 2026-08-22 on a real training config: six bare keys (`batch_size`, `max_epochs`, …)
+    Measured on a real training config: six bare keys (`batch_size`, `max_epochs`, …)
     reaching three torchmetrics classes fired 42 ENG-7 warnings and 42 `unknown-attribute`
     records per run. Only a key WRITTEN on the marker (`addressed_keys_of`) can be a typo."""
     from types import SimpleNamespace

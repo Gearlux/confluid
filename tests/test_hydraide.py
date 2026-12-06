@@ -167,7 +167,7 @@ def test_identity_is_per_MARKER_not_per_container(tmp_path: Path) -> None:
 
     Asserted on the resolved tree rather than on built objects because `load()`
     builds only markers reachable through markers — a top-level list of markers
-    stays unbuilt (review 2026-08-13 F4, settled by phase 3's recursive
+    stays unbuilt (F4, settled by phase 3's recursive
     instantiate, not here).
     """
     from confluid.hydraide import emit
@@ -182,7 +182,7 @@ def test_an_anchor_does_NOT_follow_an_include_overlay_tune(tmp_path: Path) -> No
 
     An overlay that tunes an anchored node produces a tuned COPY at the key (P1
     copies deliberately); every alias site keeps the ORIGINAL marker. The
-    2026-08-15 probe that "measured" the opposite named the consuming parameter
+    probe that "measured" the opposite named the consuming parameter
     `model` — the same as the top-level key — so the tuned marker reached it by
     bare-key BROADCAST, not through the anchor. With the parameter named `ops`
     the anchor's real behaviour shows: 32 at the alias, 99 at the key, two
@@ -302,7 +302,7 @@ def test_a_dotted_kwarg_position_survives_the_emit_round_trip() -> None:
 
 
 # ---------------------------------------------------------------------------
-# CD13 / CD14 / CD15 (review 2026-08-19) — the emitted artefact is self-contained,
+# CD13 / CD14 / CD15 — the emitted artefact is self-contained,
 # a typo'd class refuses at settle, and anchors are unique.
 # ---------------------------------------------------------------------------
 

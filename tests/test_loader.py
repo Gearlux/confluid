@@ -202,9 +202,8 @@ def test_class_form_inline_kwargs_parses_to_instance() -> None:
 def test_class_form_bare_is_built_by_load(_register_grammar_model: None) -> None:
     """A bare ``!class:`` is BUILT — the parens no longer change anything.
 
-    Until 2026-08-11 the trailing ``()`` decided eager-vs-deferred and a bare
-    ``!class:`` produced a stub whose construction depended on whether its parent
-    was ``@configurable``. There are now exactly two modes and only ``_partial_``
+    The trailing ``()`` decides nothing, and a bare ``!class:`` is built whatever its
+    parent is. There are exactly two modes and only ``_partial_``
     (``!lazy:``) selects between them.
     """
     bare = load("m: !class:Model\n")["m"]
@@ -495,7 +494,7 @@ def test_non_string_mapping_keys_survive_load(tmp_path: Path) -> None:
     ``_process_includes_recursive`` rebuilt every dict in the document with ``str(k)``,
     so a class-id table written ``{1: drone}`` arrived as ``{'1': 'drone'}`` and a lookup
     by the int id missed. The raw parse had it right the whole time — only this walk broke
-    it, and it had done so since 2026-03-13. (A consumer is free to normalize keys itself;
+    it. (A consumer is free to normalize keys itself;
     what is fixed here is confluid silently deciding for it.)
     """
     cfg = tmp_path / "keys.yaml"
@@ -541,7 +540,7 @@ def test_a_dotted_STRING_key_still_expands_beside_non_string_keys(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# Duplicate mapping keys are REFUSED (review 2026-08-13 P11)
+# Duplicate mapping keys are REFUSED (P11)
 #
 # The YAML spec restricts a mapping's keys to be unique and lists "mapping keys
 # may not be unique" among its loading failure points, but leaves the processor's
@@ -667,7 +666,7 @@ def test_the_refusal_binds_the_TAG_spelling_too() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Legal-but-odd inputs stop crashing raw (review 2026-08-19 PA13 / PA14).
+# Legal-but-odd inputs stop crashing raw (PA13 / PA14).
 # ---------------------------------------------------------------------------
 
 
@@ -715,7 +714,7 @@ def test_a_plain_import_still_imports(tmp_path: Path) -> None:
 
 
 def test_a_long_yaml_path_string_still_names_a_file(tmp_path: Path) -> None:
-    """PA17 (review 2026-08-19) — a 255+ character `.yaml` str parsed as YAML TEXT and
+    """PA17 — a 255+ character `.yaml` str parsed as YAML TEXT and
     the path came back as the config; the suffix rule has no length clause."""
     long_dir = tmp_path / ("x" * 200) / ("y" * 60)
     long_dir.mkdir(parents=True)

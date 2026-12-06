@@ -384,7 +384,7 @@ def test_both_walkers_find_docs_kept_at_class_level() -> None:
 
 
 def test_both_walkers_report_a_declared_name_param() -> None:
-    """A declared ``name`` ctor param is a knob on BOTH walkers — adjudicated 2026-08-09.
+    """A declared ``name`` ctor param is a knob on BOTH walkers — adjudicated.
 
     The class walker skipped ``name`` while the instance walker, ``to_pydantic``,
     ``input_specs`` and the settability predicates all report it — so liquifai's
