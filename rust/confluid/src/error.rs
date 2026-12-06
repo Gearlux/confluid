@@ -225,7 +225,7 @@ impl ConfluidError {
         )
     }
 
-    /// Missing `#[confluid(mandatory)]` field during construction.
+    /// Missing `#[confluid(mandatory)]` field without a default during construction.
     pub fn missing_mandatory(target: &str, field: &str, loc: Option<&YamlLoc>) -> Self {
         Self::construction(
             format!("mandatory parameter '{field}' must be explicitly supplied for '{target}'"),

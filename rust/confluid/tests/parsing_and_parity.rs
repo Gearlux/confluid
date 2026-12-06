@@ -198,3 +198,30 @@ fn malformed_markers_and_duplicate_keys_are_refused_with_locations() {
         "!hello world"
     );
 }
+
+/// A slot marked `mandatory` that has a default.
+#[configurable]
+#[derive(Debug)]
+pub struct WiredLater {
+    #[confluid(mandatory, default = 3)]
+    pub size: i64,
+    #[confluid(mandatory)]
+    pub name: String,
+}
+
+// Python: tests/test_io_contract.py::test_mandatory_typed_alias_unions_fluid_and_accepts_fluid_default —
+// `Mandatory[T] = d` marks the slot required for editors and builds with `d` when left out; a
+// mandatory slot without a default is still refused.
+#[test]
+fn a_mandatory_slot_left_out_builds_with_its_default() {
+    let live = load("built: !class:WiredLater {name: x}\n").unwrap();
+    let built: Shared<WiredLater> = live.get_typed("built").unwrap();
+    assert_eq!(built.read().unwrap().size, 3);
+    let refused = load("built: !class:WiredLater {}\n")
+        .unwrap_err()
+        .to_string();
+    assert!(
+        refused.contains("mandatory parameter 'name' must be explicitly supplied for 'WiredLater'"),
+        "{refused}"
+    );
+}

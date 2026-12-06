@@ -453,14 +453,16 @@ fn expand_struct(opts: StructOpts, mut item: ItemStruct) -> syn::Result<TokenStr
                     }
                 });
 
-                let missing_branch = if is_mandatory {
+                // A mandatory slot with a default is built with it, as Python's `Mandatory[T] = d`
+                // is: the mark says the slot must be wired, for the editors that read it.
+                let missing_branch = if let Some(fb) = &fallback_expr_tok {
+                    quote! { #fb }
+                } else if is_mandatory {
                     quote! {
                         return ::core::result::Result::Err(
                             ::confluid::ConfluidError::missing_mandatory(#reg_name, #f_name, __loc)
                         );
                     }
-                } else if let Some(fb) = &fallback_expr_tok {
-                    quote! { #fb }
                 } else {
                     quote! {
                         return ::core::result::Result::Err(
@@ -832,14 +834,14 @@ fn expand_fn(opts: StructOpts, mut item: ItemFn) -> syn::Result<TokenStream2> {
             }
         });
 
-        let missing_tok = if is_mandatory {
+        let missing_tok = if let Some(fb) = fallback_tok {
+            quote! { #fb }
+        } else if is_mandatory {
             quote! {
                 return ::core::result::Result::Err(
                     ::confluid::ConfluidError::missing_mandatory(#reg_name, #p_name, __loc)
                 );
             }
-        } else if let Some(fb) = fallback_tok {
-            quote! { #fb }
         } else {
             quote! {
                 return ::core::result::Result::Err(

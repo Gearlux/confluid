@@ -100,7 +100,7 @@ impl Trainer {
 Supported container and field annotations:
 
 - **`#[default = expr]`** — declares an optional slot's default value (fields of type `Option<T>` default to `None` automatically).
-- **`#[mandatory]`** — marks a required input slot surfaced by `input_specs()`.
+- **`#[mandatory]`** — marks a required input slot surfaced by `input_specs()`. A mandatory slot with a default is built with that default when it is left out, as Python's `Mandatory[T] = d` is; one without a default is refused.
 - **`#[no_broadcast]`** — opts the field out of bare and `**` broadcast sweeps (only exact addressed writes apply); `#[configurable(broadcast = false)]` opts out the whole struct.
 - **`#[constraints(gt = ..., ge = ..., lt = ..., le = ..., min_len = ..., max_len = ..., pattern = "...")]`** — attaches numeric/length/regex bounds enforced by the validation policy (`strict` / `warn` / `off`) and exported by `schema_of`.
 - **`#[extra_kwargs]`** — routes unknown *addressed* keys into an `IndexMap<String, Value>` constructor parameter while keeping bare broadcast keys out of `extra`.
