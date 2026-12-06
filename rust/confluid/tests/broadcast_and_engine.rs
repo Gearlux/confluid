@@ -333,3 +333,19 @@ nums: !class:make_scaled_ints(count=4,factor=10)
     assert!(vision_opts.contains(&"AdamOpt".to_string()));
     assert!(vision_opts.contains(&"SgdOpt".to_string()));
 }
+
+#[configurable(name = "pkg.mod.DottedWidget")]
+#[derive(Debug)]
+pub struct DottedWidget {
+    #[confluid(default = 0.0)]
+    pub lr: f64,
+}
+
+// Python: tests/test_duplicate_names.py::test_a_dotted_target_still_matches_its_bare_name_block —
+// a class named by its dotted path takes a block under its bare name, as Python's `__name__` does
+#[test]
+fn a_dotted_target_still_matches_its_bare_name_block() {
+    let doc = load("w: !class:pkg.mod.DottedWidget\nDottedWidget:\n  lr: 0.5\n").unwrap();
+    let widget: Shared<DottedWidget> = doc.get_typed("w").unwrap();
+    assert_eq!(widget.read().unwrap().lr, 0.5);
+}

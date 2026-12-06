@@ -99,6 +99,9 @@ impl Trainer {
 
 Supported container and field annotations:
 
+- **`#[configurable(name = "...")]`** — the name a marker uses for the type (default: the struct's or
+  function's name). A dotted name (`name = "pkg.mod.Widget"`, a twin named by its Python class's path)
+  also takes a class block under its last part (`Widget: {lr: 0.5}`), as Python's `__name__` does.
 - **`#[default = expr]`** — declares an optional slot's default value (fields of type `Option<T>` default to `None` automatically).
 - **`#[mandatory]`** — marks a required input slot surfaced by `input_specs()`. A mandatory slot with a default is built with that default when it is left out, as Python's `Mandatory[T] = d` is; one without a default is refused.
 - **`#[no_broadcast]`** — opts the field out of bare and `**` broadcast sweeps (only exact addressed writes apply); `#[configurable(broadcast = false)]` opts out the whole struct.

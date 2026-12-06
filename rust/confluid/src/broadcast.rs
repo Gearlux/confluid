@@ -477,6 +477,13 @@ impl Receiver {
         if let Some(ref e) = entry {
             if !e.name.is_empty() {
                 block_names.insert(e.name.clone());
+                // a name given as a dotted path (a twin named by its Python class's path) also
+                // answers to its last part, as Python's `__name__` does
+                if let Some((_, bare)) = e.name.rsplit_once('.') {
+                    if !bare.is_empty() {
+                        block_names.insert(bare.to_string());
+                    }
+                }
             }
         }
 
