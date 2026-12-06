@@ -7,7 +7,7 @@ requires pydantic — it is the optional ``confluid[pydantic]`` extra. Accessing
 those names without pydantic installed raises an ``ImportError`` naming the
 extra.
 
-``__all__`` is the CURATED public surface (pruned 2026-07): internal
+``__all__`` is the CURATED public surface: internal
 machinery (validation plumbing, scope resolution, annotation predicates,
 marker internals) stays importable from its home module but is deliberately
 not re-exported here.

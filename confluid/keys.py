@@ -16,7 +16,7 @@ from typing import FrozenSet
 TARGET_KEY = "_target_"
 PARTIAL_KEY = "_partial_"
 REF_KEY = "_ref_"
-#: REMOVED 2026-08-15 (zero users; architecture record 18). Kept in
+#: REMOVED (zero users; architecture record 18). Kept in
 #: RESERVED_KEYS on purpose: a mapping carrying it must still reach the marker gate
 #: so it can be REFUSED with a location, instead of loading silently as plain data
 #: with a literal ``_clone_`` key — the degradation this format exists to end.
