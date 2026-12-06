@@ -922,7 +922,7 @@ class Resolver:
             return None
         if name == "clone":
             raise ConfigurationError(
-                "${clone:...} was removed (2026-08-15) — it had no users, and independence has one "
+                "${clone:...} was removed — it had no users, and independence has one "
                 "spelling: write the marker again. To SHARE one instance use ${ref:...}"
             )
         from confluid.fluid import Reference

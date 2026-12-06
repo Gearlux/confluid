@@ -1038,7 +1038,7 @@ impl<'a> Composer<'a> {
         if str_map.contains_key(REMOVED_CLONE_KEY) {
             return Err(ConfluidError::config(
                 format!(
-                    "{REMOVED_CLONE_KEY} was removed (2026-08-15) — it had no users, and independence has one spelling: write the marker again. To SHARE one instance use {REF_KEY} / ${{ref:...}}"
+                    "{REMOVED_CLONE_KEY} was removed — it had no users, and independence has one spelling: write the marker again. To SHARE one instance use {REF_KEY} / ${{ref:...}}"
                 ),
                 Some(loc),
             ));
@@ -1268,7 +1268,7 @@ impl<'a> Composer<'a> {
         let loc = node.loc().clone();
         if full_tag == "!clone" || full_tag.starts_with("!clone:") {
             return Err(ConfluidError::config(
-                "!clone: was removed (2026-08-15) — independence has one spelling: write the marker again. To SHARE one instance use !ref: / ${ref:...}",
+                "!clone: was removed — independence has one spelling: write the marker again. To SHARE one instance use !ref: / ${ref:...}",
                 Some(&loc),
             ));
         }

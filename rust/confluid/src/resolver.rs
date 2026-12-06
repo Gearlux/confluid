@@ -808,7 +808,7 @@ impl Resolver {
         }
         if name == "clone" {
             return Err(ConfluidError::config(
-                "${clone:...} was removed (2026-08-15) — it had no users, and independence has one spelling: write the marker again. To SHARE one instance use ${ref:...}",
+                "${clone:...} was removed — it had no users, and independence has one spelling: write the marker again. To SHARE one instance use ${ref:...}",
                 None,
             ));
         }

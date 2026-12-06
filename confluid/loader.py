@@ -264,7 +264,7 @@ def _reserved_to_marker(mapping: Dict[str, Any]) -> Any:
 
     if _REMOVED_CLONE_KEY in mapping:
         raise ConfigurationError(
-            f"{_REMOVED_CLONE_KEY} was removed (2026-08-15) — it had no users, and independence "
+            f"{_REMOVED_CLONE_KEY} was removed — it had no users, and independence "
             f"has one spelling: write the marker again. To SHARE one instance use {REF_KEY} / ${{ref:...}}"
         )
 
@@ -1213,8 +1213,7 @@ def _splice_includes(
             )
         if not inc_path.strip():
             raise ConfigurationError(
-                f"include: takes a non-empty path (in {current_path}) — an empty one resolved to the "
-                f"working DIRECTORY and crashed the open (review 2026-08-19 PA13)"
+                f"include: takes a non-empty path (in {current_path}) — an empty one names the working DIRECTORY"
             )
         try:
             target_path = resolve_config_path(inc_path, base_dir=current_path.parent)
