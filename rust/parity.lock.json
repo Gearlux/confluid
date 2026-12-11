@@ -216,10 +216,10 @@
       }
     },
     "confluid/src/lib.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "7b265b71b00c3971ae3647a5c19723ae53be1e14",
       "python": {
         "confluid": {
-          "code": "bc353a89fb690c51",
+          "code": "f778c17cf74bf787",
           "file": "confluid/__init__.py",
           "surface": {
             "confluid:__getattr__": "(name: str) -> Any"
@@ -321,10 +321,10 @@
       }
     },
     "confluid/src/registry.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "7b265b71b00c3971ae3647a5c19723ae53be1e14",
       "python": {
         "confluid.registry": {
-          "code": "cadd7bf1ab72c6b6",
+          "code": "afd21ce2c667e954",
           "file": "confluid/registry.py",
           "surface": {
             "confluid.registry:ConfluidRegistry": "class ConfluidRegistry",
@@ -363,6 +363,7 @@
             "confluid.registry:load_configurables": "(group: str='confluid.configurables') -> Dict[str, Any]",
             "confluid.registry:marks": "(target: Any) -> Marks",
             "confluid.registry:parse_target_spec": "(spec: str) -> Tuple[str, Dict[str, str]]",
+            "confluid.registry:qualname": "(cls: Callable[..., Any]) -> str",
             "confluid.registry:resolve_class": "(name: Union[str, type], *, strict: bool=False, context: Optional[Dict[str, Any]]=None, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None) -> Optional[Callable[..., Any]]"
           }
         }
