@@ -39,6 +39,16 @@ logger = get_logger("confluid.registry")
 SELECTOR_AXES: Tuple[str, ...] = ("category", "group", "task", "role", "framework")
 
 
+def qualname(cls: Callable[..., Any]) -> str:
+    """The dotted importable path of ``cls`` — a class or a builder function: ``module.QualName``; the bare name of
+    one defined in ``builtins`` or ``__main__``, which no other process imports by that path."""
+    module = getattr(cls, "__module__", None)
+    name = getattr(cls, "__qualname__", None) or cls.__name__
+    if module is None or module in ("builtins", "__main__"):
+        return name
+    return f"{module}.{name}"
+
+
 @dataclass(frozen=True)
 class _ClassEntry:
     """One registration: the class, the name it was registered under, and its tags.

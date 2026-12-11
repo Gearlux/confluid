@@ -13,6 +13,7 @@ All notable changes to confluid are documented here. The format follows
   repeated key is still refused; the Rust crate does the same.
 
 ### Added
+- **`confluid.qualname(cls)`**: the dotted importable path of a class or a builder function; it needs no pydantic.
 
 - **Native Rust implementation (`rust/confluid` and `rust/confluid-macros`)** with full YAML, scope, interpolation,
   broadcasting, `configure()`, `dump()` / `dump_key()`, `schema_of` / `sanitize_schema`, `document_notes`, `pkg://`

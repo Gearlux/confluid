@@ -34,10 +34,10 @@ from typing import (
 import pytest
 from pydantic import BaseModel, ValidationError
 
-from confluid import PartialClass, configurable, confluid_class_of, get_registry, to_pydantic
+from confluid import PartialClass, configurable, confluid_class_of, get_registry, qualname, to_pydantic
 from confluid.fluid import Fluid
 from confluid.partial import Partial
-from confluid.pydantic_export import _convert_annotation, _qualname
+from confluid.pydantic_export import _convert_annotation
 
 
 @pytest.fixture(autouse=True)
@@ -255,9 +255,9 @@ def test_confluid_class_attribute_holds_dotted_path() -> None:
 
     Model = to_pydantic(Widget)
     # The generated model's _confluid_class points back at the source class.
-    assert Model._confluid_class == _qualname(Widget)  # type: ignore[attr-defined]
-    assert confluid_class_of(Model) == _qualname(Widget)
-    assert confluid_class_of(Model()) == _qualname(Widget)
+    assert Model._confluid_class == qualname(Widget)  # type: ignore[attr-defined]
+    assert confluid_class_of(Model) == qualname(Widget)
+    assert confluid_class_of(Model()) == qualname(Widget)
 
 
 def test_confluid_class_of_returns_none_for_unrelated_types() -> None:
@@ -474,7 +474,7 @@ def test_class_without_init_produces_empty_model() -> None:
     Model = to_pydantic(Marker)
     assert Model.model_fields == {}
     instance = Model()
-    assert confluid_class_of(instance) == _qualname(Marker)
+    assert confluid_class_of(instance) == qualname(Marker)
 
 
 def test_non_class_argument_raises_type_error() -> None:

@@ -4,7 +4,7 @@ import threading
 
 import pytest
 
-from confluid import configurable, flow, get_registry, register
+from confluid import configurable, flow, get_registry, qualname, register
 from confluid.exceptions import ConfigurableDefinitionError
 from confluid.fluid import Target
 
@@ -166,3 +166,15 @@ def test_enumeration_survives_a_concurrent_registration() -> None:
     finally:
         sys.setswitchinterval(old_interval)
     assert not errors, errors[0]
+
+
+class TestTheDottedPathOfAClass:
+    def test_a_class_and_a_builder_function_are_named_by_module_and_qualified_name(self) -> None:
+        from collections import OrderedDict
+        from os.path import join
+
+        assert qualname(OrderedDict) == "collections.OrderedDict"
+        assert qualname(join) == f"{join.__module__}.join"
+
+    def test_a_builtin_is_its_bare_name(self) -> None:
+        assert qualname(int) == "int"

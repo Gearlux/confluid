@@ -142,6 +142,7 @@ plugs into the passes, and from the eight names most configs need:
 | `deep_merge` | Merge one config tree onto another, Fluid-aware |
 | `expand_dotted_keys` | `a.b: 1` → `a: {b: 1}` at the document top level |
 | `parse_value` | Coerce a string to its YAML-native type (`"100"` → `100`) |
+| `qualname` | The dotted importable path of a class or builder function (`collections.OrderedDict`) |
 
 ## Errors — [Error Handling](errors.md)
 

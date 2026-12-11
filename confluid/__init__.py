@@ -63,7 +63,7 @@ from confluid.notes import (
 # stays the same generic alias.
 from confluid.partial import Partial, partial_param_names
 from confluid.python_dump import dump_python
-from confluid.registry import Marks, get_registry, load_configurables, marks
+from confluid.registry import Marks, get_registry, load_configurables, marks, qualname
 from confluid.report import ConfigurationReport
 from confluid.resolver import parse_value
 from confluid.schema import (
@@ -120,6 +120,7 @@ __all__ = [
     "deep_merge",
     "expand_dotted_keys",
     "parse_value",
+    "qualname",
     "dump",
     "dump_key",
     "dump_python",

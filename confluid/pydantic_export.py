@@ -55,6 +55,7 @@ from confluid.keys import PARTIAL_KEY, REF_KEY, TARGET_KEY
 from confluid.mandatory import _MANDATORY_MARKER
 from confluid.no_broadcast import _NO_BROADCAST_MARKER
 from confluid.partial import _PARTIAL_MARKER
+from confluid.registry import qualname
 from confluid.schema import parse_param_docs
 
 #: The slot kinds that become MODEL FIELDS — the signature, minus the variadics.
@@ -122,15 +123,6 @@ class _StrictConfigBase(BaseModel):
 def _is_configurable(obj: Any) -> bool:
     """True when ``obj`` is a class decorated with ``@configurable``."""
     return isinstance(obj, type) and bool(getattr(obj, "__confluid_configurable__", False))
-
-
-def _qualname(cls: Callable[..., Any]) -> str:
-    """Return the dotted importable path of ``cls`` (a class OR a builder function) for tags."""
-    module = getattr(cls, "__module__", None)
-    name = getattr(cls, "__qualname__", None) or cls.__name__
-    if module is None or module in ("builtins", "__main__"):
-        return name
-    return f"{module}.{name}"
 
 
 # Top-level module names whose types pydantic can't emit a JSON Schema for
@@ -703,7 +695,7 @@ def _build_model(cls: Callable[..., Any]) -> Type[BaseModel]:
     # Attach the target class identifier as a plain class attribute. We
     # deliberately do NOT declare it as a model field — pydantic ignores
     # non-Field class attributes set after model construction.
-    model._confluid_class = _qualname(cls)  # type: ignore[attr-defined]
+    model._confluid_class = qualname(cls)  # type: ignore[attr-defined]
     if cls.__doc__:
         model.__doc__ = cls.__doc__
 
