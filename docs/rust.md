@@ -172,3 +172,11 @@ eval "$(cargo run --features cli --bin hydraide -- completion zsh)"
 
 Runnable Rust examples live in `rust/confluid/examples/lifecycle_demo.rs` and
 `rust/confluid/examples/polymorphic_di.rs`.
+
+## Following the Python package
+
+`rust/parity.toml` lists which Rust file follows which Python module or name, and which Python modules have no Rust
+file. `aisland parity` reads it and says what changed on either side since the pairs were last accepted: a Python
+signature, default or public name, a changed body with its commits, or the Rust file. After bringing a pair together
+again, record it with `aisland parity --accept --pair <rust file>` and commit `rust/parity.lock.json` with the
+change. A new Rust file gets its pair in the ledger in the same change.
