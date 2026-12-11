@@ -29,3 +29,17 @@ NOTSCOPE_KEY = "_notscope_"
 RESERVED_KEYS: FrozenSet[str] = frozenset(
     {TARGET_KEY, PARTIAL_KEY, REF_KEY, _REMOVED_CLONE_KEY, SCOPE_KEY, NOTSCOPE_KEY}
 )
+
+
+#: The directive that pastes other documents into a mapping, where it stands.
+INCLUDE_KEY = "include"
+#: A SECOND (third, …) ``include:`` of one mapping, as the loader keeps it: YAML holds a mapping's keys once, so the
+#: parser numbers each repeat ``include\x00<n>`` — a key no document can spell — and every reader of the directive
+#: asks :func:`is_include_key`. Each is pasted at its own line (architecture record 45).
+REPEATED_INCLUDE_PREFIX = INCLUDE_KEY + "\x00"
+
+
+def is_include_key(key: object) -> bool:
+    """Whether ``key`` is an ``include:`` directive of its mapping — the first one written, or a repeat."""
+    return key == INCLUDE_KEY or (isinstance(key, str) and key.startswith(REPEATED_INCLUDE_PREFIX))
+

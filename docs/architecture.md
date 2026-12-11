@@ -1864,11 +1864,12 @@ exactly one), and a marker built there has no YAML node, so every later error ab
 **Example.**
 
 ```yaml
-include: a.yaml
 lr: 0.1
-include: b.yaml     # duplicate key 'include' at main.yaml:3:1 (first written at line 1) …
-                    #   write ONE key with a list: include: [a.yaml, b.yaml]
+x: 1
+lr: 0.5             # duplicate key 'lr' at main.yaml:3:1 (first written at line 1) …
 ```
+
+(`include:` was refused the same way until record 45, which reads each one where it stands.)
 
 ```yaml
 model._target_: Box   # 'model._target_' at main.yaml:1:1 puts the reserved key '_target_'
@@ -2788,3 +2789,23 @@ assert_eq!(model.read().unwrap().layers, 8);
 dual-spelling equivalence, document-order precedence, `hydraide` idempotence, and `CONFLUID_VALIDATE_*` parity hold.
 Pins: `rust/confluid/tests/parsing_and_parity.rs`, `rust/confluid/tests/scopes_includes_and_interp.rs`,
 `rust/confluid/tests/broadcast_and_engine.rs`, `rust/confluid/tests/configure_dump_hydraide_schema.rs`.
+
+## 45. A mapping may write `include:` more than once, each pasted where it stands
+
+**Context.** An include is pasted at its line, and position is confluid's one precedence (a later line wins). A
+graph that includes a base, overrides some of it, and must ALSO name a file that wins over both — a graph's
+settings file, which recordstream has each graph name in its own last line — needed two includes at two places.
+YAML keeps a mapping's keys once, so the second `include:` was refused as a duplicate (the refusal above), and the
+one-key list `include: [base.yaml, mine.settings.yaml]` pastes both at ONE place: either the base wins over the
+graph's own lines, or the settings lose to them.
+
+**Decision.** Before a mapping node is built, its second, third … plain `include` key is renamed
+`include\x00<n>` (`keys.REPEATED_INCLUDE_PREFIX`, a key no document can spell), so YAML's one key per name loses
+none and the mapping keeps their order; every reader of the directive asks `keys.is_include_key`, and
+`_splice_includes` pastes each include's documents at its own key. No new precedence rule and no new spelling: each
+`include:` does exactly what one always did. Every other repeated key is still refused. The Rust crate does the same
+(`keys.rs`, `loader.rs`).
+
+**What you may change.** The numbering's spelling, as long as no document can write it. Never widen it to another
+key: a repeated ordinary key is a lost value.
+

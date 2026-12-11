@@ -28,7 +28,18 @@ import yaml
 from loggair import get_logger
 
 from confluid.exceptions import CircularIncludeError, ConfigFileNotFoundError, ConfigurationError, ScopeError
-from confluid.keys import _REMOVED_CLONE_KEY, NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, RESERVED_KEYS, SCOPE_KEY, TARGET_KEY
+from confluid.keys import (
+    _REMOVED_CLONE_KEY,
+    INCLUDE_KEY,
+    NOTSCOPE_KEY,
+    PARTIAL_KEY,
+    REF_KEY,
+    REPEATED_INCLUDE_PREFIX,
+    RESERVED_KEYS,
+    SCOPE_KEY,
+    TARGET_KEY,
+    is_include_key,
+)
 from confluid.merger import deep_merge, document_copy, expand_dotted_keys
 from confluid.packages import is_package_reference, resolve_package_reference
 from confluid.resolver import (
@@ -421,6 +432,7 @@ def _refuse_malformed_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
     for the four tag constructors) go through here, so a new key-shape rule cannot
     be added to one spelling and forgotten in the other.
     """
+    _number_repeated_includes(node)
     _refuse_duplicate_keys(node, loader)
     _refuse_dotted_reserved_keys(node, loader)
     _refuse_empty_dotted_segments(node)
@@ -536,17 +548,35 @@ def _refuse_duplicate_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
         first_line = seen.get(identity)
         if first_line is not None:
             where = _node_where(key, loader)
-            hint = (
-                " To pull in several files, write ONE key with a list: include: [a.yaml, b.yaml]."
-                if key.value == "include"
-                else ""
-            )
             raise ConfigurationError(
                 f"duplicate key {key.value!r} at {where} (first written at line {first_line}) — YAML "
                 f"requires a mapping's keys to be unique. Keeping the last value silently discards "
-                f"the first, which is what PyYAML would do.{hint}"
+                f"the first, which is what PyYAML would do."
             )
         seen[identity] = key.start_mark.line + 1
+
+
+def _number_repeated_includes(node: yaml.nodes.MappingNode) -> None:
+    """Keep EVERY ``include:`` of the mapping ``node``, each where it was written: the second (third, …) key is
+    renamed ``include\x00<n>`` (``keys.REPEATED_INCLUDE_PREFIX``) before the mapping is built, so YAML's one key
+    per name loses none of them and the dict keeps their order — the order :func:`_splice_includes` pastes them in.
+    A mapping may then include a base first, override it, and include another file last::
+
+        include: base.yaml            # pasted here: everything below overrides it
+        lr: 0.3
+        include: mine.settings.yaml   # pasted here: it overrides everything above
+
+    Not a new precedence rule: each include is pasted at its line, as one ``include:`` always was. Only a plain
+    ``include`` key is numbered; a run twice over the same node finds the repeats numbered already."""
+    seen = 0
+    for key, _ in node.value:
+        if isinstance(key, yaml.nodes.ScalarNode) and key.tag == "tag:yaml.org,2002:str":
+            if key.value == INCLUDE_KEY:
+                seen += 1
+                if seen > 1:
+                    key.value = f"{REPEATED_INCLUDE_PREFIX}{seen}"
+            elif key.value.startswith(REPEATED_INCLUDE_PREFIX):
+                seen += 1
 
 
 def _str_keyed_mapping(loader: yaml.SafeLoader, node: yaml.nodes.MappingNode) -> Dict[str, Any]:
@@ -1073,7 +1103,7 @@ def _process_includes_recursive(
         k: _process_includes_recursive(v, current_path, _included, spliced) for k, v in data.items()
     }
 
-    if "include" in processed_dict:
+    if any(is_include_key(key) for key in processed_dict):
         processed_dict = _splice_includes(processed_dict, current_path, _included, spliced)
 
     return processed_dict
@@ -1093,11 +1123,12 @@ def _anchor_deferred_include(contents: Dict[str, Any], current_path: Path) -> No
     recorded. A total miss keeps the entry as written, so the settle-time lookup and
     its not-found message stay as they were.
     """
-    entries = contents.get("include")
-    if isinstance(entries, str):
-        contents["include"] = _anchor_include_entry(entries, current_path)
-    elif isinstance(entries, list):
-        contents["include"] = [_anchor_include_entry(e, current_path) for e in entries]
+    for key in [key for key in contents if is_include_key(key)]:  # each include: the block writes
+        entries = contents[key]
+        if isinstance(entries, str):
+            contents[key] = _anchor_include_entry(entries, current_path)
+        elif isinstance(entries, list):
+            contents[key] = [_anchor_include_entry(e, current_path) for e in entries]
 
 
 def _anchor_include_entry(entry: Any, current_path: Path) -> Any:
@@ -1162,6 +1193,40 @@ def _settle_scopes_and_includes(
     )
 
 
+def _included_documents(
+    includes: Any, current_path: Path, _included: "Dict[Path, None]", spliced: Optional[List[Path]]
+) -> List[Dict[str, Any]]:
+    """The documents one ``include:`` names, loaded in the order it lists them."""
+    if isinstance(includes, str):
+        includes = [includes]
+    if not isinstance(includes, list):
+        # Used to consume the key and splice NOTHING, so `include: {path: a.yaml}`
+        # lost a whole file in silence (P15).
+        raise ConfigurationError(f"include: takes a path or a list of paths, got {includes!r} (in {current_path})")
+
+    included: List[Dict[str, Any]] = []
+    for inc_path in includes:
+        if not isinstance(inc_path, str):
+            # Used to be skipped, so the loss was invisible among its siblings (P15).
+            raise ConfigurationError(
+                f"include: entries must be paths, got {inc_path!r} in {includes!r} (in {current_path})"
+            )
+        if not inc_path.strip():
+            raise ConfigurationError(
+                f"include: takes a non-empty path (in {current_path}) — an empty one names the working DIRECTORY"
+            )
+        try:
+            target_path = resolve_config_path(inc_path, base_dir=current_path.parent)
+        except (ConfigFileNotFoundError, ConfigurationError) as exc:
+            if not is_package_reference(inc_path):
+                raise
+            raise type(exc)(f"{current_path} includes {exc}") from None
+        included.append(_load_config_file(target_path, _included=dict(_included), including=current_path))
+        if spliced is not None:
+            spliced.append(target_path)
+    return included
+
+
 def _splice_includes(
     block: Dict[str, Any], current_path: Path, _included: "Dict[Path, None]", spliced: Optional[List[Path]] = None
 ) -> Dict[str, Any]:
@@ -1195,44 +1260,18 @@ def _splice_includes(
     several segments still deep-merges (nested blocks combine) and lands at its
     LAST position — the ordering rule, applied to composition. The common
     ``include:``-on-line-1 spelling folds to exactly what the old code produced.
+
+    A mapping may write ``include:`` more than once (:func:`_number_repeated_includes`): each is pasted at its own
+    line, so a base included first and a file included last both take the place they were written in.
     """
-    includes = block["include"]
-    if isinstance(includes, str):
-        includes = [includes]
-    if not isinstance(includes, list):
-        # Used to consume the key and splice NOTHING, so `include: {path: a.yaml}`
-        # lost a whole file in silence (P15).
-        raise ConfigurationError(f"include: takes a path or a list of paths, got {includes!r} (in {current_path})")
-
-    included: List[Dict[str, Any]] = []
-    for inc_path in includes:
-        if not isinstance(inc_path, str):
-            # Used to be skipped, so the loss was invisible among its siblings (P15).
-            raise ConfigurationError(
-                f"include: entries must be paths, got {inc_path!r} in {includes!r} (in {current_path})"
-            )
-        if not inc_path.strip():
-            raise ConfigurationError(
-                f"include: takes a non-empty path (in {current_path}) — an empty one names the working DIRECTORY"
-            )
-        try:
-            target_path = resolve_config_path(inc_path, base_dir=current_path.parent)
-        except (ConfigFileNotFoundError, ConfigurationError) as exc:
-            if not is_package_reference(inc_path):
-                raise
-            raise type(exc)(f"{current_path} includes {exc}") from None
-        included.append(_load_config_file(target_path, _included=dict(_included), including=current_path))
-        if spliced is not None:
-            spliced.append(target_path)
-
     segments: List[Dict[str, Any]] = []
     current: Dict[str, Any] = {}
     for key, value in block.items():
-        if key == "include":
+        if is_include_key(key):  # each include: of the mapping, the first and every repeat, at its own line
             if current:
                 segments.append(current)
                 current = {}
-            segments.extend(included)  # pasted here, in the order they were listed
+            segments.extend(_included_documents(value, current_path, _included, spliced))  # pasted here, in order
         else:
             current[key] = value
     if current:

@@ -227,23 +227,24 @@ processor's response open — PyYAML keeps the last value silently. Confluid rai
 instead, because the discarded value is invisible:
 
 ```yaml
-include: a.yaml
+lr: 0.1
 x: 1
-include: b.yaml      # duplicate key 'include' at main.yaml:3:1 (first written at line 1)
+lr: 0.5      # duplicate key 'lr' at main.yaml:3:1 (first written at line 1)
 ```
 
-`a.yaml` would never have been read, and the survivor would splice at line 1's
-position (a collapsed duplicate keeps first-insertion order), so `x: 1` would
-beat a value from `b.yaml` the author wrote *below* it. To pull in several files,
-write one key with a list:
+`lr: 0.1` … `lr: 0.5` in one mapping is a differently-trained run, not a preference.
+
+**`include:` is the one key a mapping may write more than once,** each pasted where
+it stands (architecture record 45). A base included first is overridden by the
+lines below it; a file included last overrides them:
 
 ```yaml
-x: 1
-include: [a.yaml, b.yaml]      # both read, both override x
+include: base.yaml            # pasted here: everything below overrides it
+lr: 0.3
+include: mine.settings.yaml   # pasted here: it overrides everything above
 ```
 
-The same refusal applies to any repeated key — `lr: 0.1` … `lr: 0.5` in one
-mapping is a differently-trained run, not a preference. A `<<:` merge key
+One key with a list, `include: [a.yaml, b.yaml]`, still pastes both at that line. A `<<:` merge key
 overridden by a local key of the same name is *not* a duplicate; that is ordinary
 override semantics.
 

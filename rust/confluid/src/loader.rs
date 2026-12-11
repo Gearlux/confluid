@@ -20,8 +20,8 @@ use crate::fluid::{
     MapKey, ReferenceMarker, ScopeBlock, TargetMarker, Value, ValueMap, ValueMapExt,
 };
 use crate::keys::{
-    DISCRIMINATORS, NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, REMOVED_CLONE_KEY, RESERVED_KEYS,
-    SCOPE_KEY, TARGET_KEY,
+    is_include_key, DISCRIMINATORS, INCLUDE_KEY, NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY,
+    REMOVED_CLONE_KEY, REPEATED_INCLUDE_PREFIX, RESERVED_KEYS, SCOPE_KEY, TARGET_KEY,
 };
 use crate::merger::{deep_merge, document_copy, expand_dotted_keys};
 use crate::packages::{is_package_reference, resolve_package_reference};
@@ -612,6 +612,7 @@ fn parse_yaml_events_to_ast(
                 if *idx < events.len() {
                     *idx += 1; // consume MappingEnd
                 }
+                number_repeated_includes(&mut entries);
                 YamlAst::Map {
                     entries,
                     tag,
@@ -636,6 +637,42 @@ fn parse_yaml_events_to_ast(
 
     let root = build_node(&events, &mut idx, &file, &mut anchors)?;
     Ok((Some(root), anchors))
+}
+
+/// Keep EVERY `include:` of one mapping's `entries`, each where it was written: the second (third, …) key is
+/// renamed `include\0<n>` ([`REPEATED_INCLUDE_PREFIX`]) before the mapping is built, so YAML's one key per name
+/// loses none of them and the map keeps their order — the order [`splice_includes`] pastes them in. A mapping may
+/// then include a base first, override it, and include another file last:
+///
+/// ```yaml
+/// include: base.yaml            # pasted here: everything below overrides it
+/// lr: 0.3
+/// include: mine.settings.yaml   # pasted here: it overrides everything above
+/// ```
+///
+/// Not a new precedence rule: each include is pasted at its line, as one `include:` always was. Only a plain
+/// (string) `include` key is numbered; a run twice over the same entries finds the repeats numbered already.
+fn number_repeated_includes(entries: &mut [(YamlAst, YamlAst)]) {
+    let mut seen = 0usize;
+    for (key, _) in entries.iter_mut() {
+        let YamlAst::Scalar { text, tag, .. } = key else {
+            continue;
+        };
+        if !matches!(
+            tag.as_deref(),
+            None | Some("!!str" | "tag:yaml.org,2002:str")
+        ) {
+            continue;
+        }
+        if text == INCLUDE_KEY {
+            seen += 1;
+            if seen > 1 {
+                *text = format!("{REPEATED_INCLUDE_PREFIX}{seen}");
+            }
+        } else if text.starts_with(REPEATED_INCLUDE_PREFIX) {
+            seen += 1;
+        }
+    }
 }
 
 /// Place every tagged or anchored node where its first property — its anchor, else its tag — is
@@ -854,14 +891,9 @@ impl<'a> Composer<'a> {
             }
             let (_, kind, val_text) = scalar_ast_to_map_key(k_resolved)?;
             if let Some(&first_line) = seen.get(&(kind, val_text.clone())) {
-                let hint = if val_text == "include" {
-                    " To pull in several files, write ONE key with a list: include: [a.yaml, b.yaml]."
-                } else {
-                    ""
-                };
                 return Err(ConfluidError::config(
                     format!(
-                        "duplicate key {val_text:?} at {} (first written at line {first_line}) — YAML requires a mapping's keys to be unique. Keeping the last value silently discards the first, which is what PyYAML would do.{hint}",
+                        "duplicate key {val_text:?} at {} (first written at line {first_line}) — YAML requires a mapping's keys to be unique. Keeping the last value silently discards the first, which is what PyYAML would do.",
                         k_ast.loc().format_short()
                     ),
                     Some(k_ast.loc()),
@@ -1737,20 +1769,21 @@ fn anchor_include_entry(entry: &Value, current_path: &Path) -> Value {
 }
 
 fn anchor_deferred_include(contents: &mut ValueMap, current_path: &Path) {
-    let Some(entries) = contents.get_str("include").cloned() else {
-        return;
-    };
-    let next = match entries {
-        Value::Str(_) => anchor_include_entry(&entries, current_path),
-        Value::Seq(items) => Value::Seq(
-            items
-                .iter()
-                .map(|e| anchor_include_entry(e, current_path))
-                .collect(),
-        ),
-        other => other,
-    };
-    contents.insert_str("include", next);
+    // Each include: the block writes.
+    for (key, entries) in contents.iter_mut() {
+        if !key.as_str().is_some_and(is_include_key) {
+            continue;
+        }
+        match entries {
+            Value::Str(_) => *entries = anchor_include_entry(entries, current_path),
+            Value::Seq(items) => {
+                for e in items.iter_mut() {
+                    *e = anchor_include_entry(e, current_path);
+                }
+            }
+            _ => {}
+        }
+    }
 }
 
 fn load_config_file(
@@ -1857,13 +1890,13 @@ fn load_config_file(
     import_and_include(&mut parsed, &canon_path, &next_chain)
 }
 
-fn splice_includes(
-    block: ValueMap,
+/// The documents one `include:` names, loaded in the order it lists them.
+fn included_documents(
+    inc_val: Value,
     current_path: &Path,
     included_chain: &IndexMap<PathBuf, ()>,
     spliced: &mut Vec<PathBuf>,
-) -> Result<ValueMap, ConfluidError> {
-    let inc_val = block.get_str("include").cloned().unwrap_or(Value::Null);
+) -> Result<Vec<ValueMap>, ConfluidError> {
     let inc_list: Vec<String> = match inc_val {
         Value::Str(s) => vec![s],
         Value::Seq(items) => {
@@ -1919,16 +1952,35 @@ fn splice_includes(
         spliced.push(PathBuf::from(inc_path));
         included_maps.push(m);
     }
+    Ok(included_maps)
+}
 
+/// Paste each `include:` of `block` where it stands and fold the segments with `deep_merge`.
+///
+/// A mapping may write `include:` more than once ([`number_repeated_includes`]): each is pasted at its own line, so
+/// a base included first and a file included last both take the place they were written in.
+fn splice_includes(
+    block: ValueMap,
+    current_path: &Path,
+    included_chain: &IndexMap<PathBuf, ()>,
+    spliced: &mut Vec<PathBuf>,
+) -> Result<ValueMap, ConfluidError> {
     let mut segments: Vec<ValueMap> = Vec::new();
     let mut current_seg = ValueMap::new();
     for (k, v) in block {
-        if k.as_str() == Some("include") {
+        // Each include: of the mapping, the first and every repeat, at its own line.
+        if k.as_str().is_some_and(is_include_key) {
             if !current_seg.is_empty() {
                 segments.push(current_seg);
                 current_seg = ValueMap::new();
             }
-            segments.extend(included_maps.iter().cloned());
+            // Pasted here, in order.
+            segments.extend(included_documents(
+                v,
+                current_path,
+                included_chain,
+                spliced,
+            )?);
         } else {
             current_seg.insert(k, v);
         }
@@ -2010,7 +2062,7 @@ fn process_includes_recursive(
                     process_includes_recursive(v, current_path, included_chain, spliced)?,
                 );
             }
-            if pm.contains_str("include") {
+            if pm.keys().any(|k| k.as_str().is_some_and(is_include_key)) {
                 pm = splice_includes(pm, current_path, included_chain, spliced)?;
             }
             Ok(Value::Map(pm))

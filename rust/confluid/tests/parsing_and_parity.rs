@@ -199,6 +199,108 @@ fn malformed_markers_and_duplicate_keys_are_refused_with_locations() {
     );
 }
 
+// Python: tests/test_loader.py::test_two_include_directives_are_each_pasted_where_they_stand — the P11 case, now
+// kept: a.yaml was once silently never read. Each include: is pasted at its own line, so a base included first is
+// overridden by the lines below it, and a file included last overrides them.
+#[test]
+fn two_include_directives_are_each_pasted_where_they_stand() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("a.yaml"),
+        "x: from_a\ny: from_a\nz: from_a\n",
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("b.yaml"), "z: from_b\n").unwrap();
+    let main = dir.path().join("main.yaml");
+    std::fs::write(
+        &main,
+        "include: a.yaml\ny: mine\nz: mine\ninclude: b.yaml\n",
+    )
+    .unwrap();
+
+    let doc = load(&main).unwrap();
+    let Value::Map(m) = &doc else {
+        panic!("expected a mapping, got {doc:?}")
+    };
+    assert_eq!(m.len(), 3, "{doc:?}");
+    assert_eq!(doc.get_typed::<String>("x").unwrap(), "from_a");
+    assert_eq!(doc.get_typed::<String>("y").unwrap(), "mine");
+    assert_eq!(doc.get_typed::<String>("z").unwrap(), "from_b");
+}
+
+// Python: tests/test_loader.py::test_three_include_directives_keep_their_order.
+#[test]
+fn three_include_directives_keep_their_order() {
+    let dir = tempfile::tempdir().unwrap();
+    for name in ["a", "b", "c"] {
+        std::fs::write(
+            dir.path().join(format!("{name}.yaml")),
+            format!("v: {name}\n{name}: 1\n"),
+        )
+        .unwrap();
+    }
+    let main = dir.path().join("main.yaml");
+    std::fs::write(
+        &main,
+        "include: a.yaml\nv: mine\ninclude: [b.yaml]\ninclude: c.yaml\n",
+    )
+    .unwrap();
+
+    let doc = load(&main).unwrap();
+    let Value::Map(m) = &doc else {
+        panic!("expected a mapping, got {doc:?}")
+    };
+    assert_eq!(m.len(), 4, "{doc:?}");
+    for name in ["a", "b", "c"] {
+        assert_eq!(doc.get_typed::<i64>(name).unwrap(), 1);
+    }
+    assert_eq!(doc.get_typed::<String>("v").unwrap(), "c");
+}
+
+// Python: tests/test_loader.py::test_a_repeated_include_inside_a_nested_mapping_is_pasted_there.
+#[test]
+fn a_repeated_include_inside_a_nested_mapping_is_pasted_there() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.yaml"), "lr: 0.1\n").unwrap();
+    std::fs::write(dir.path().join("b.yaml"), "lr: 0.9\n").unwrap();
+    let main = dir.path().join("main.yaml");
+    std::fs::write(
+        &main,
+        "opt:\n  include: a.yaml\n  lr: 0.5\n  include: b.yaml\n",
+    )
+    .unwrap();
+
+    let doc = load(&main).unwrap();
+    let Value::Map(m) = &doc else {
+        panic!("expected a mapping, got {doc:?}")
+    };
+    assert_eq!(m.len(), 1, "{doc:?}");
+    let Some(Value::Map(opt)) = m.get_str("opt") else {
+        panic!("expected opt to be a mapping, got {doc:?}")
+    };
+    assert_eq!(opt.len(), 1, "{doc:?}");
+    assert_eq!(opt.get_str("lr"), Some(&Value::Float(0.9)), "{doc:?}");
+}
+
+// Python: tests/test_loader.py::test_the_refusal_names_both_lines_and_the_file — a duplicate is a two-location
+// problem: the reader needs both to fix it.
+#[test]
+fn the_refusal_names_both_lines_and_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = dir.path().join("dup.yaml");
+    std::fs::write(&cfg, "lr: 0.1\nx: 1\nlr: 0.5\n").unwrap();
+
+    let err = load(&cfg).unwrap_err();
+    assert!(
+        matches!(err, ConfluidError::Configuration { .. }),
+        "{err:?}"
+    );
+    let message = err.to_string();
+    assert!(message.contains("duplicate key \"lr\""), "{message}");
+    assert!(message.contains("dup.yaml:3:1"), "{message}"); // the second occurrence
+    assert!(message.contains("line 1"), "{message}"); // the first one it collides with
+}
+
 /// A slot marked `mandatory` that has a default.
 #[configurable]
 #[derive(Debug)]

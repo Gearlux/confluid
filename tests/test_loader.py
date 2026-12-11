@@ -553,15 +553,33 @@ def test_a_dotted_STRING_key_still_expands_beside_non_string_keys(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 
-def test_two_include_directives_are_refused(tmp_path: Path) -> None:
-    """The P11 case. Before this, a.yaml was silently never read."""
-    (tmp_path / "a.yaml").write_text("from_a: 1\n")
-    (tmp_path / "b.yaml").write_text("from_b: 2\n")
+def test_two_include_directives_are_each_pasted_where_they_stand(tmp_path: Path) -> None:
+    """The P11 case, now kept: a.yaml was once silently never read. Each include: is pasted at its own line, so a
+    base included first is overridden by the lines below it, and a file included last overrides them."""
+    (tmp_path / "a.yaml").write_text("x: from_a\ny: from_a\nz: from_a\n")
+    (tmp_path / "b.yaml").write_text("z: from_b\n")
     main = tmp_path / "main.yaml"
-    main.write_text("include: a.yaml\nx: 1\ninclude: b.yaml\n")
+    main.write_text("include: a.yaml\ny: mine\nz: mine\ninclude: b.yaml\n")
 
-    with pytest.raises(ConfigurationError, match="duplicate key 'include'"):
-        load(str(main))
+    assert load(str(main)) == {"x": "from_a", "y": "mine", "z": "from_b"}
+
+
+def test_three_include_directives_keep_their_order(tmp_path: Path) -> None:
+    for name in "abc":
+        (tmp_path / f"{name}.yaml").write_text(f"v: {name}\n{name}: 1\n")
+    main = tmp_path / "main.yaml"
+    main.write_text("include: a.yaml\nv: mine\ninclude: [b.yaml]\ninclude: c.yaml\n")
+
+    assert load(str(main)) == {"a": 1, "b": 1, "c": 1, "v": "c"}
+
+
+def test_a_repeated_include_inside_a_nested_mapping_is_pasted_there(tmp_path: Path) -> None:
+    (tmp_path / "a.yaml").write_text("lr: 0.1\n")
+    (tmp_path / "b.yaml").write_text("lr: 0.9\n")
+    main = tmp_path / "main.yaml"
+    main.write_text("opt:\n  include: a.yaml\n  lr: 0.5\n  include: b.yaml\n")
+
+    assert load(str(main)) == {"opt": {"lr": 0.9}}
 
 
 def test_a_duplicated_ordinary_key_is_refused() -> None:
@@ -573,7 +591,7 @@ def test_a_duplicated_ordinary_key_is_refused() -> None:
 def test_the_refusal_names_both_lines_and_the_file(tmp_path: Path) -> None:
     """A duplicate is a two-location problem: the reader needs both to fix it."""
     cfg = tmp_path / "dup.yaml"
-    cfg.write_text("include: a.yaml\nx: 1\ninclude: b.yaml\n")
+    cfg.write_text("lr: 0.1\nx: 1\nlr: 0.5\n")
 
     with pytest.raises(ConfigurationError) as exc:
         load(str(cfg))

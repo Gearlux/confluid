@@ -6,6 +6,12 @@ All notable changes to confluid are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A mapping may write `include:` more than once,** each pasted where it stands (architecture record 45): a base
+  included first, the mapping's own lines overriding it, and a file included last overriding them. Every other
+  repeated key is still refused; the Rust crate does the same.
+
 ### Added
 
 - **Native Rust implementation (`rust/confluid` and `rust/confluid-macros`)** with full YAML, scope, interpolation,
