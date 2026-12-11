@@ -42,4 +42,3 @@ REPEATED_INCLUDE_PREFIX = INCLUDE_KEY + "\x00"
 def is_include_key(key: object) -> bool:
     """Whether ``key`` is an ``include:`` directive of its mapping — the first one written, or a repeat."""
     return key == INCLUDE_KEY or (isinstance(key, str) and key.startswith(REPEATED_INCLUDE_PREFIX))
-
