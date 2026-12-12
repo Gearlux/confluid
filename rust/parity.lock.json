@@ -201,10 +201,10 @@
       }
     },
     "confluid/src/keys.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "9f5b4f0e4ec281ecbb4a7034b14143b075406c89",
       "python": {
         "confluid.keys": {
-          "code": "b8cc01fe491b6a1c",
+          "code": "307b3144be787ce1",
           "file": "confluid/keys.py",
           "surface": {
             "confluid.keys:is_include_key": "(key: object) -> bool"
@@ -212,7 +212,7 @@
         }
       },
       "rust": {
-        "confluid/src/keys.rs": "bbb5a7a49e38ea6b"
+        "confluid/src/keys.rs": "198c437699beeb6d"
       }
     },
     "confluid/src/lib.rs": {
@@ -231,10 +231,10 @@
       }
     },
     "confluid/src/loader.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "9f5b4f0e4ec281ecbb4a7034b14143b075406c89",
       "python": {
         "confluid.loader": {
-          "code": "94901ca8503be837",
+          "code": "d5e458e0f4a8b534",
           "file": "confluid/loader.py",
           "surface": {
             "confluid.loader:ConfluidLoader": "class ConfluidLoader(yaml.SafeLoader)",
@@ -246,7 +246,7 @@
         }
       },
       "rust": {
-        "confluid/src/loader.rs": "48c255630ae6bccb"
+        "confluid/src/loader.rs": "1e7b4a8316679752"
       }
     },
     "confluid/src/merger.rs": {
@@ -268,10 +268,10 @@
       }
     },
     "confluid/src/notes.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "9f5b4f0e4ec281ecbb4a7034b14143b075406c89",
       "python": {
         "confluid.notes": {
-          "code": "7ee1a6b0535463e8",
+          "code": "47f1a746056d2f22",
           "file": "confluid/notes.py",
           "surface": {
             "confluid.notes:DocumentNotes": "@dataclass(frozen=True) class DocumentNotes",
@@ -300,7 +300,7 @@
         }
       },
       "rust": {
-        "confluid/src/notes.rs": "3cf112901f0bfb1d"
+        "confluid/src/notes.rs": "8667212536f890d2"
       }
     },
     "confluid/src/packages.rs": {
@@ -472,10 +472,10 @@
       }
     },
     "confluid/src/scopes.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "9f5b4f0e4ec281ecbb4a7034b14143b075406c89",
       "python": {
         "confluid.scopes": {
-          "code": "38bcb65de03cb16d",
+          "code": "a140a249090d7c91",
           "file": "confluid/scopes.py",
           "surface": {
             "confluid.scopes:DeclaredScopes": "@dataclass class DeclaredScopes",
@@ -496,7 +496,7 @@
         }
       },
       "rust": {
-        "confluid/src/scopes.rs": "e1e814d4f45ca3fc"
+        "confluid/src/scopes.rs": "19310bcd6e3ba596"
       }
     },
     "confluid/src/state.rs": {
