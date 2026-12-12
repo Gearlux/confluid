@@ -173,6 +173,21 @@ eval "$(cargo run --features cli --bin hydraide -- completion zsh)"
 Runnable Rust examples live in `rust/confluid/examples/lifecycle_demo.rs` and
 `rust/confluid/examples/polymorphic_di.rs`.
 
+## Where it differs from Python
+
+| | Python | Rust |
+|---|---|---|
+| errors | one exception class each | variants of `ConfluidError`; `IntrospectionError`, `PythonDumpError` and `SourceChangedError` have none: the crate reads no Python source and writes no Python |
+| how a class registers | `@configurable`, found through entry points (`load_configurables`) | `#[configurable]`, collected at link time; `ConfluidRegistry::from_inventory` |
+| the registry | `get_registry()`, `get_class`, `key_for`, `register_class` | `global_registry()`, `resolve_class` / `get_entry`, `key_for_type_id`, `register_entry` |
+| listing what is registered | `list_categories`, `list_groups`, `list_roles`, `list_tasks`, `list_frameworks` | `list_classes` with a `RegistryFilter`; the axes' values are not listed |
+| a class's marks | also `display_name`, `no_capture`, `strict_typing`, `broadcast_declared` | not there |
+| checking a value | pydantic (`validate_kwargs`, `validate_model`, `validate_setattr`) | the slot's Rust type and its `FieldConstraints`; `override_init_mode` is `with_init_mode` |
+| a parameter's text | parsed from the docstring (`parse_param_docs`), or from the source (`source_params`) | the slot's doc comment, read by the derive macro |
+| keys nothing used | `ConfigurationReport.log_unused()` logs them | `unused()` answers them, the caller logs |
+| a variadic parameter | `refuse_if_variadic_name` | a Rust type has none |
+| the active context, a reference path | `get_active_context`, `resolve_reference_path` | `current_context`, `lookup_path` |
+
 ## Following the Python package
 
 `rust/parity.toml` lists which Rust file follows which Python module or name, and which Python modules have no Rust
