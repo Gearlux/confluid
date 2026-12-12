@@ -202,9 +202,8 @@ def test_class_form_inline_kwargs_parses_to_instance() -> None:
 def test_class_form_bare_is_built_by_load(_register_grammar_model: None) -> None:
     """A bare ``!class:`` is BUILT — the parens no longer change anything.
 
-    Until 2026-08-11 the trailing ``()`` decided eager-vs-deferred and a bare
-    ``!class:`` produced a stub whose construction depended on whether its parent
-    was ``@configurable``. There are now exactly two modes and only ``_partial_``
+    The trailing ``()`` decides nothing, and a bare ``!class:`` is built whatever its
+    parent is. There are exactly two modes and only ``_partial_``
     (``!lazy:``) selects between them.
     """
     bare = load("m: !class:Model\n")["m"]
@@ -495,7 +494,7 @@ def test_non_string_mapping_keys_survive_load(tmp_path: Path) -> None:
     ``_process_includes_recursive`` rebuilt every dict in the document with ``str(k)``,
     so a class-id table written ``{1: drone}`` arrived as ``{'1': 'drone'}`` and a lookup
     by the int id missed. The raw parse had it right the whole time — only this walk broke
-    it, and it had done so since 2026-03-13. (A consumer is free to normalize keys itself;
+    it. (A consumer is free to normalize keys itself;
     what is fixed here is confluid silently deciding for it.)
     """
     cfg = tmp_path / "keys.yaml"
@@ -541,7 +540,7 @@ def test_a_dotted_STRING_key_still_expands_beside_non_string_keys(tmp_path: Path
 
 
 # ---------------------------------------------------------------------------
-# Duplicate mapping keys are REFUSED (review 2026-08-13 P11)
+# Duplicate mapping keys are REFUSED (P11)
 #
 # The YAML spec restricts a mapping's keys to be unique and lists "mapping keys
 # may not be unique" among its loading failure points, but leaves the processor's
@@ -554,15 +553,33 @@ def test_a_dotted_STRING_key_still_expands_beside_non_string_keys(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 
-def test_two_include_directives_are_refused(tmp_path: Path) -> None:
-    """The P11 case. Before this, a.yaml was silently never read."""
-    (tmp_path / "a.yaml").write_text("from_a: 1\n")
-    (tmp_path / "b.yaml").write_text("from_b: 2\n")
+def test_two_include_directives_are_each_pasted_where_they_stand(tmp_path: Path) -> None:
+    """The P11 case, now kept: a.yaml was once silently never read. Each include: is pasted at its own line, so a
+    base included first is overridden by the lines below it, and a file included last overrides them."""
+    (tmp_path / "a.yaml").write_text("x: from_a\ny: from_a\nz: from_a\n")
+    (tmp_path / "b.yaml").write_text("z: from_b\n")
     main = tmp_path / "main.yaml"
-    main.write_text("include: a.yaml\nx: 1\ninclude: b.yaml\n")
+    main.write_text("include: a.yaml\ny: mine\nz: mine\ninclude: b.yaml\n")
 
-    with pytest.raises(ConfigurationError, match="duplicate key 'include'"):
-        load(str(main))
+    assert load(str(main)) == {"x": "from_a", "y": "mine", "z": "from_b"}
+
+
+def test_three_include_directives_keep_their_order(tmp_path: Path) -> None:
+    for name in "abc":
+        (tmp_path / f"{name}.yaml").write_text(f"v: {name}\n{name}: 1\n")
+    main = tmp_path / "main.yaml"
+    main.write_text("include: a.yaml\nv: mine\ninclude: [b.yaml]\ninclude: c.yaml\n")
+
+    assert load(str(main)) == {"a": 1, "b": 1, "c": 1, "v": "c"}
+
+
+def test_a_repeated_include_inside_a_nested_mapping_is_pasted_there(tmp_path: Path) -> None:
+    (tmp_path / "a.yaml").write_text("lr: 0.1\n")
+    (tmp_path / "b.yaml").write_text("lr: 0.9\n")
+    main = tmp_path / "main.yaml"
+    main.write_text("opt:\n  include: a.yaml\n  lr: 0.5\n  include: b.yaml\n")
+
+    assert load(str(main)) == {"opt": {"lr": 0.9}}
 
 
 def test_a_duplicated_ordinary_key_is_refused() -> None:
@@ -574,7 +591,7 @@ def test_a_duplicated_ordinary_key_is_refused() -> None:
 def test_the_refusal_names_both_lines_and_the_file(tmp_path: Path) -> None:
     """A duplicate is a two-location problem: the reader needs both to fix it."""
     cfg = tmp_path / "dup.yaml"
-    cfg.write_text("include: a.yaml\nx: 1\ninclude: b.yaml\n")
+    cfg.write_text("lr: 0.1\nx: 1\nlr: 0.5\n")
 
     with pytest.raises(ConfigurationError) as exc:
         load(str(cfg))
@@ -667,7 +684,7 @@ def test_the_refusal_binds_the_TAG_spelling_too() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Legal-but-odd inputs stop crashing raw (review 2026-08-19 PA13 / PA14).
+# Legal-but-odd inputs stop crashing raw (PA13 / PA14).
 # ---------------------------------------------------------------------------
 
 
@@ -715,7 +732,7 @@ def test_a_plain_import_still_imports(tmp_path: Path) -> None:
 
 
 def test_a_long_yaml_path_string_still_names_a_file(tmp_path: Path) -> None:
-    """PA17 (review 2026-08-19) — a 255+ character `.yaml` str parsed as YAML TEXT and
+    """PA17 — a 255+ character `.yaml` str parsed as YAML TEXT and
     the path came back as the config; the suffix rule has no length clause."""
     long_dir = tmp_path / ("x" * 200) / ("y" * 60)
     long_dir.mkdir(parents=True)

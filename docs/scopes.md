@@ -160,12 +160,12 @@ one it does not is a `ScopeError` that lists the real values:
 ```python
 load("experiment.yaml", scopes=["task=classifcation"])   # note the typo
 # ScopeError: No scope block matches task='classifcation'. This document declares
-# task with: classification, segmentation. Either use one of those values, or add
-# a `!scope:task=classifcation` block.
+# task with: classification, segmentation (declared at /path/to/experiment.yaml:…). Either use
+# one of those values, or add a `_scope_: {task: classifcation}` block.
 ```
 
-Without the check a typo resolved to the document's *unscoped* keys — the run
-proceeded on the default and reported nothing, which reads exactly like success
+Without the check a typo would resolve to the document's *unscoped* keys — the run
+would proceed on the default and report nothing, which reads exactly like success
 until the outputs are inspected.
 
 The rule is narrow, and three neighbouring cases stay silent on purpose:

@@ -39,6 +39,16 @@ logger = get_logger("confluid.registry")
 SELECTOR_AXES: Tuple[str, ...] = ("category", "group", "task", "role", "framework")
 
 
+def qualname(cls: Callable[..., Any]) -> str:
+    """The dotted importable path of ``cls`` — a class or a builder function: ``module.QualName``; the bare name of
+    one defined in ``builtins`` or ``__main__``, which no other process imports by that path."""
+    module = getattr(cls, "__module__", None)
+    name = getattr(cls, "__qualname__", None) or cls.__name__
+    if module is None or module in ("builtins", "__main__"):
+        return name
+    return f"{module}.{name}"
+
+
 @dataclass(frozen=True)
 class _ClassEntry:
     """One registration: the class, the name it was registered under, and its tags.
@@ -90,9 +100,9 @@ def _entry_key(cls: Callable[..., Any]) -> str:
       :meth:`_claim_key` separate same-module collisions with its ``~N`` suffix, ``~``
       being a legal tag character.
 
-    ``<lambda>`` reached here unhandled until 2026-08-04: registering two lambdas under
-    one name published ``__main__.<lambda>``, which ``list_classes`` returned and
-    ``!class:`` rejected with a ``ScannerError``. The same applies to ``<listcomp>`` /
+    Unhandled, ``<lambda>`` breaks: registering two lambdas under one name would
+    publish ``__main__.<lambda>``, which ``list_classes`` returns and ``!class:``
+    rejects with a ``ScannerError``. The same applies to ``<listcomp>`` /
     ``<genexpr>`` / ``<module>``, so the rule is general rather than a lambda special case.
     """
     module = getattr(cls, "__module__", None) or "builtins"
@@ -299,7 +309,7 @@ class ConfluidRegistry:
         cls_name = name or own_name or getattr(cls, "__name__", None)
         if not cls_name:
             # A functools.partial / callable instance has no __name__, so this line used
-            # to crash with a raw AttributeError (review 2026-08-19 R1). A provided name=
+            # to crash with a raw AttributeError (R1). A provided name=
             # always suffices — a NAMED nameless target registers and flows.
             raise ConfigurableDefinitionError(
                 f"cannot derive a registration name for {cls!r}: the target has no __name__. "
@@ -319,7 +329,7 @@ class ConfluidRegistry:
             # when BOTH halves were passed in that one call, so ``register_class(task=…,
             # role=…)`` derived nothing and a subclass restating ``role=`` kept its
             # parent's category — a metric indexed under every loss picker
-            # (review 2026-08-19 R5/R6). An explicit ``category=`` argument still wins,
+            # (R5/R6). An explicit ``category=`` argument still wins,
             # and a call restating NEITHER half keeps the existing mark untouched.
             category = f"{task}_{role}"
         category = category if category is not None else getattr(cls, "__confluid_category__", None)
@@ -509,8 +519,8 @@ class ConfluidRegistry:
             if isinstance(name, type):
                 # A CLASS object falls back to its OWN name mark, never an inherited
                 # one — a plain getattr answered with the PARENT class for an
-                # unregistered subclass (review 2026-08-19 R4; the write side has
-                # enforced own-mark-only since the duplicate-names work).
+                # unregistered subclass (R4; the write side enforces own-mark-only
+                # too).
                 name = name.__dict__.get("__confluid_name__") or name.__name__
             else:
                 name = getattr(name, "__confluid_name__", getattr(name, "__name__", str(name)))
@@ -641,7 +651,7 @@ class ConfluidRegistry:
             result = keys if result is None else (result & keys)
         # Snapshots, not live views: a concurrent registration (an MCP server
         # enumerating while a lazy import registers) raised "dictionary changed size
-        # during iteration" from this comprehension (review 2026-08-19 R9). ``list(d)``
+        # during iteration" from this comprehension (R9). ``list(d)``
         # copies in one C-level step under the GIL.
         entries = (
             list(self._by_key.values())
@@ -721,7 +731,7 @@ def load_configurables(group: str = "confluid.configurables") -> Dict[str, Any]:
         # Broad by design — optional deps, version skew, anything at import — but never
         # KeyboardInterrupt/SystemExit: Ctrl-C during a slow bootstrap of many entry
         # points must stop the process, not be logged as a failed import
-        # (review 2026-08-19 R10).
+        # (R10).
         except Exception as exc:
             logger.warning(f"load_configurables: entry point '{ep.name}' ({ep.value}) failed to import: {exc}")
             loaded[ep.name] = exc

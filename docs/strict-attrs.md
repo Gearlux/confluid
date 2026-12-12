@@ -45,7 +45,7 @@ neither does derived state (a `property` without a setter, a
 |---|---|---|
 | Undeclared key on the marker (`{_target_: Cache, pathh: /x}`) | warning + applied as attribute | **raises** `ConfigurationError` |
 | Undeclared key in a class block (`Cache: {pathh: /x}`) | warning + ignored | **raises** `ConfigurationError` |
-| Undeclared key under `configure()` | warning + ignored | **raises** `ConfigurationError` |
+| Undeclared key under `configure()` | warning + ignored in a class block, applied in a named block | **raises** `ConfigurationError` |
 | Declared param / body slot | applied | applied — unchanged |
 | **Bare** top-level key matching nothing | ignored (`unused` in the report) | ignored — unchanged |
 | A `**kwargs` class carrying the mark | accepts everything | accepts everything — never refused |

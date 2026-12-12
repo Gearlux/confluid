@@ -1,7 +1,7 @@
 """The materialization engine — flow / materialize / resolve + broadcasting.
 
-Extracted from ``fluid.py`` + ``loader.py`` (2026-07) to break their module
-cycle. The layering is now one-directional:
+Separate from ``fluid.py`` + ``loader.py`` to break their module
+cycle. The layering is one-directional:
 
     ``fluid`` (marker data classes, LEAF)
         ↑
@@ -18,10 +18,9 @@ cycle. The layering is now one-directional:
     ``loader`` (YAML parsing: ConfluidLoader, load, includes,
                 imports, scopes glue)
 
-``state`` and ``broadcast`` came out of this module (2026-08-03): the ordered-merge
-rule was implemented twice — here and, over live objects, in ``configurator`` — and
-the two copies diverged four separate ways in a single day, three of them silently.
-Both callers now import the one module. Names with users stay importable from here
+``state`` and ``broadcast`` are modules of their own: the ordered-merge rule
+implemented twice — here and, over live objects, in ``configurator`` — diverges, so
+both callers import the one module. Names with users stay importable from here
 (the caches, ``_prepare_kwargs``, …); zero-user compat re-exports are pruned as
 found — sixteen so far, ledger in the AGENTS broadcast mandate and the CHANGELOG.
 NEW code imports from the real home (``confluid.broadcast`` / ``confluid.state``).
@@ -29,8 +28,8 @@ NEW code imports from the real home (``confluid.broadcast`` / ``confluid.state``
 No lazy seam: this module works on PREPARED data only (``settle`` = pass 7,
 ``materialize`` = passes 7–9) and imports nothing from ``loader``.
 
-(The loader's own compat re-export block was pruned 2026-08-08 — it had zero
-users; only its real ``materialize`` / ``settle`` dependency remains. New code
+(The loader keeps no compat re-export block — only its real ``materialize`` /
+``settle`` dependency. New code
 imports engine names from ``confluid.engine`` or, better, the real home
 modules ``confluid.broadcast`` / ``confluid.state``.)
 """
@@ -171,8 +170,8 @@ def materialize(data: Any, context: Optional[Dict[str, Any]] = None, solidify: b
     clear_pass_caches()
     # Passes 5–6 (interpolation, dotted-key expansion) are NOT run here: ``load``
     # runs them once, for ``data`` and for an explicit ``context``, before it hands
-    # the engine PREPARED data. The second walk this used to run cost 2.9 ms per
-    # 2,500-marker load (~1 %, measured 2026-08-17) — it went for ONE reason, not
+    # the engine PREPARED data. A second walk here cost 2.9 ms per
+    # 2,500-marker load (~1 %, measured) — it is absent for ONE reason, not
     # for speed: the pass has one home. ``_flow_bare_type`` reaches here with the
     # ACTIVE context, which is a document ``load`` already prepared.
     report = _active_report()  # carry the ambient report through the fresh state
@@ -210,11 +209,9 @@ def settle(data: Any, *, context: Optional[Dict[str, Any]] = None) -> Any:
     ``materialize(data, solidify=False)`` is the instantiate-but-cheap
     counterpart; prefer it unless you specifically need un-built markers.
 
-    A *dotted* reference (``${ref:a.b}`` — attribute/method access) stays a
-    ``Reference`` here, exactly as a plain whole-object ``${ref:name}`` does:
-    reading ``split.train`` would mean BUILDING ``split``, and this function
-    constructs nothing. Use ``load()`` when you want the attribute's value —
-    it still resolves it off ONE shared instance.
+    A whole-object ``${ref:name}`` stays a ``Reference`` here: this function
+    constructs nothing. A dotted reference (``${ref:a.b}``) reads an attribute
+    of a built object and is refused, here as in ``load()``.
     """
     ctx = context if context is not None else (data if isinstance(data, dict) else None)
     clear_pass_caches()
@@ -458,7 +455,7 @@ def _flow_recursive(
             # Pass 7 is the last pass an emitted document sees: an unresolvable STRING
             # target used to sail through settle with the accept-EVERYTHING list (it
             # absorbed every bare key) and `hydraide emit`/`check` blessed a typo'd
-            # class name with exit 0 (review 2026-08-19 CD14). Nothing imports between
+            # class name with exit 0 (CD14). Nothing imports between
             # pass 7 and pass 8 inside one load, so a target unresolvable here is
             # unresolvable at construction too — refuse NOW, located, on the settled
             # path exactly as `load()` refuses one pass later. Strict, like the
@@ -496,7 +493,7 @@ def _flow_recursive(
         # marker's block-tuned own kwargs, but the verdict binds the addressed node
         # only — descendants the block never addressed must still see the popped
         # cascade keys, so the child view is built from the full context
-        # (review 2026-08-19 BC5: `Trainer: {optimizer: {lr: 5}}` silently cut a later
+        # (BC5: `Trainer: {optimizer: {lr: 5}}` silently cut a later
         # bare `lr: 9` off from optimizer's own child `sched`).
         child_ctx = _splice_kwargs_at_slot(
             (descend_context if descend_context is not None else parent_context) or {},
@@ -572,12 +569,12 @@ def _flow_recursive(
         res_obj._late_bare_keys = late
         if flow_memo is not None:
             flow_memo[raw_id] = res_obj
-            # The memo keys on id(data). Until the pass-7 dict-at-slot tune landed
-            # (C1, 2026-08-14) every marker flowed here was owned by the document and
-            # outlived the pass, so this write needed no pin; ``_MergeSink.dict_at_slot``
-            # now feeds it ``tune_marker`` COPIES that die with ``merged_kwargs``, and a
+            # The memo keys on id(data). Without the pass-7 dict-at-slot tune (C1)
+            # every marker flowed here would be owned by the document and outlive the
+            # pass, needing no pin; ``_MergeSink.dict_at_slot``
+            # feeds it ``tune_marker`` COPIES that die with ``merged_kwargs``, and a
             # recycled address read as a HIT handed one trainer ANOTHER trainer's
-            # optimizer (review 2026-08-19 BC1: 22 of 300, measured). Pin what the memo
+            # optimizer (BC1: 22 of 300, measured). Pin what the memo
             # keys on, like every other id()-keyed store (architecture record 16).
             keepalive = _ENGINE_STATE.get().memo_keepalive
             if keepalive is not None:
@@ -625,6 +622,7 @@ def _settle_reference(ref: Reference, parent_context: Optional[Dict[str, Any]]) 
 
     for ctx in (scope, root):
         if target in ctx and ctx[target] is not ref:
+            _report_top_level_read(target, ctx, root)
             return _flow_recursive(ctx[target], parent_context=parent_context)
     if target in scope or target in root:
         raise ReferenceResolutionError(
@@ -635,6 +633,7 @@ def _settle_reference(ref: Reference, parent_context: Optional[Dict[str, Any]]) 
     for ctx in (scope, root):
         found = Resolver(context=ctx)._lookup_path_found(target, ctx)
         if found is not PATH_MISS and found is not ref:
+            _report_top_level_read(_first_key(target), ctx, root)
             return (
                 _flow_recursive(found, parent_context=parent_context)
                 if isinstance(found, (Fluid, dict, list))
@@ -656,9 +655,20 @@ def _first_key(target: str) -> str:
     return _first_segment(target)
 
 
+def _report_top_level_read(head: str, ctx: Any, root: Any) -> None:
+    """A reference read the document's top-level ``head``: the active report counts that key as used.
+
+    Only when the value read IS the top-level entry: a nearer key of the same name that answered the reference
+    leaves the top-level key as unused as it was.
+    """
+    report = _ENGINE_STATE.get().report
+    if report is not None and head in root and ctx.get(head) is root[head]:
+        report.mark_used(head)
+
+
 #: The DEFERRED-build cache — ONE remembered ``(fingerprint, object)`` per
 #: ``PartialClass`` marker. "One recipe + one argument set = one object" (user
-#: ruling 2026-08-24): a repeat ``flow()`` of an unchanged marker with the same
+#: ruling): a repeat ``flow()`` of an unchanged marker with the same
 #: arguments returns the remembered build; a tuned recipe, a different argument,
 #: or a different call shape rebuilds and REPLACES the entry (never a table —
 #: a keyed table would grow unboundedly and need hashing of arbitrary objects).
@@ -891,7 +901,7 @@ def _flow_target(
     # Partial[Adam] = PartialClass(Adam, …)`) TUNES a copy of that default — the
     # body-slot spelling of the same setting always did (the post-init arm), while
     # this one handed the dict to the constructor: the optimizer became `{'lr': 0.1}`
-    # (warn/off) or construction failed (strict) — review 2026-08-22 ENG-1. Pass 7 cannot
+    # (warn/off) or construction failed (strict) — ENG-1. Pass 7 cannot
     # see a default (it is not in the document), so the tune happens here. A runtime
     # kwarg is a call argument, never a tune.
     for k, default in _ctor_default_markers(target).items():
@@ -929,7 +939,7 @@ def _flow_target(
         # The memo keys on id(); a marker handed to PUBLIC flow() (a ctor-local
         # recipe, per the documented idiom) dies right after this call, and its
         # recycled address then reads as a memo HIT for an unrelated node —
-        # measured: one maker's widget served to the next (review 2026-08-13 X3).
+        # measured: one maker's widget served to the next (X3).
         keepalive = _ENGINE_STATE.get().memo_keepalive
         if keepalive is not None:
             keepalive.append(obj)
@@ -964,7 +974,7 @@ def _resolve_target_callable(node: Any) -> Any:
     Takes the marker, **never the bare target string**, because the marker is what carries
     ``_yaml_loc`` — handed only the string, this reported ``Cannot resolve class:
     pkg.sources.HDF5WindwoSource`` with no file and no line, leaving the reader a
-    30-frame traceback and a config tree to grep (measured 2026-08-11, on the exact defect a
+    30-frame traceback and a config tree to grep (measured on the exact defect a
     rename produces). ``ConstructionError`` a few frames later named its line the whole time.
 
     This is a CONSTRUCTION funnel, so it resolves ``strict=True``: an ambiguous name must
@@ -985,7 +995,7 @@ def _resolve_target_callable(node: Any) -> Any:
     except ConfigurationError as exc:
         # Same rule for every other registry-side refusal — a `@axis=$key` selector whose
         # key is missing used to escape with no file:line while the marker held the
-        # location one frame up (review 2026-08-19 SR14).
+        # location one frame up (SR14).
         raise type(exc)(f"{exc}{_at_yaml_loc(node)}") from exc
     if resolved is None:
         raise UnknownClassError(f"Cannot resolve class: {target}{_at_yaml_loc(node)}{_selector_detail(target)}")
@@ -1028,14 +1038,14 @@ def _resolve_kwarg_value(
     ``PartialClass`` therefore takes that same branch (it IS a ``Target``) and only the
     terminal ``flow()`` is withheld from it.
 
-    This was a real gap until 2026-08-03: an early ``return v`` here meant a
-    ``!lazy:`` marker written in the DOCUMENT received bare keys while an
-    identical one created in an ``__init__`` BODY did not — same marker type,
-    two answers. A consumer declaring ``self.optimizer = PartialClass(AdamW,
-    lr=1e-4)`` could not be retuned by ``lr:`` (or ``--lr``) at all: the run
-    trained at the hard-coded default and reported nothing, which is the silent
-    class of failure. A plain ``Target`` flows (is built) here; ``Reference`` flows when a
-    context is active (unresolvable → kept deferred); containers recurse.
+    An early ``return v`` here would mean a ``!lazy:`` marker written in the
+    DOCUMENT receives bare keys while an identical one created in an ``__init__``
+    BODY does not — same marker type, two answers. A consumer declaring
+    ``self.optimizer = PartialClass(AdamW, lr=1e-4)`` could not be retuned by
+    ``lr:`` (or ``--lr``) at all: the run would train at the hard-coded default and
+    report nothing, which is the silent class of failure. A plain ``Target`` flows (is
+    built) here; ``Reference`` flows when a context is active (unresolvable → kept
+    deferred); containers recurse.
     """
     if isinstance(v, Target):
         # ONE instance per marker per pass — the invariant `!ref:` rests on. By the
@@ -1113,7 +1123,7 @@ def _resolve_kwarg_value(
             instance_memo[id(v)] = built
             # ``v`` may be a SHORT-LIVED marker (the slot-tune path's tune_marker
             # copy) — pin what the memo keys on, or a recycled address hands one
-            # slot another slot's instance (review 2026-08-13 E1: 5 distinct
+            # slot another slot's instance (E1: 5 distinct
             # objects for 12 tuned slots, measured).
             if keepalive is not None:
                 keepalive.append(v)
@@ -1126,7 +1136,7 @@ def _resolve_kwarg_value(
             # is NARROW on purpose: ``ConfigurationError`` dual-inherits ``ValueError``,
             # so a broad ``except ValueError`` also swallowed the REFERENT's own
             # constructor crash and an UnknownClassError, silently leaving the
-            # Reference in the slot (review 2026-08-19 ENG-3).
+            # Reference in the slot (ENG-3).
             return v
     if isinstance(v, Fluid):
         return v  # Other Fluid types stay as-is
@@ -1331,7 +1341,7 @@ def _tune_slot_marker(
     :func:`_flow_target`). Assigning the raw dict was the historical bug: the canonical
     ``optimizer: {lr: 0.5}`` left a plain dict where an optimizer belonged and every
     kwarg set in code (``weight_decay``) vanished with it — and the constructor-default
-    spelling kept that bug after the body slot was fixed (review 2026-08-22 ENG-1).
+    spelling kept that bug after the body slot was fixed (ENG-1).
     :func:`~confluid.broadcast.tune_marker` copies, so a class-level default is never
     mutated.
 
@@ -1401,14 +1411,14 @@ def _apply_post_init_attrs(
         # An UNREGISTERED target does not participate in the config graph (registry
         # mandate), so nothing is applied — but the drop used to be SILENT: a typo'd
         # key on a `_target_: torch.optim.Adam` marker vanished with an empty report
-        # while the same typo on a @configurable class warned (review 2026-08-19 ENG-7).
+        # while the same typo on a @configurable class warned (ENG-7).
         # Say so, in the report's vocabulary; register() the class to accept the key.
         label = getattr(target, "__name__", str(target))
         report = _ENGINE_STATE.get().report
         # Only a key WRITTEN on the marker can be a typo. A BARE key is offered to every node
         # and matches nothing on most of them — that is its normal life; the accept-list drops
         # it before here for any class that declares its parameters, and a `**kwargs` target
-        # (no accept-list) lands it here instead. Measured 2026-08-22: six bare keys reaching
+        # (no accept-list) lands it here instead. Measured: six bare keys reaching
         # three torchmetrics classes fired 42 warnings + 42 `unknown-attribute` records per
         # training run. `None` = never merged against a document: every kwarg is its own.
         addressed = addressed_keys_of(obj)
@@ -1440,8 +1450,8 @@ def _apply_post_init_attrs(
             # post-init attribute mechanism (the docstring above), so refusing here
             # would remove documented behaviour from the commonest spelling — that
             # is the opt-in ``strict_attrs`` mark instead (TASKS.md). Silence was the
-            # real defect: the same typo is reported by ``configure()`` and, until
-            # 2026-08-12, set without a word here.
+            # real defect: the same typo is reported by ``configure()``, so it is
+            # reported here too.
             _warn_undeclared(instance, target, k, obj)
             member = getattr(target, k, None)
             if isinstance(member, property) and member.fset is None:
@@ -1460,10 +1470,10 @@ def _apply_post_init_attrs(
                     # BOTH deferral signals gate the promotion — the PartialClass VALUE
                     # and the Partial[T] ANNOTATION (`self.optimizer: Partial[Optim] = None`
                     # used to be built eagerly here, crashing a runtime-injection ctor —
-                    # review 2026-08-19 ENG-17). The promoted marker KEEPS the original's
+                    # ENG-17). The promoted marker KEEPS the original's
                     # location and merge bookkeeping: a fresh PartialClass dropped them,
                     # so the eventual flow() error named no file:line (ENG-11). DEBUG, not a
-                    # warning (user ruling 2026-08-22): the declaration is the receiver's
+                    # warning (user ruling): the declaration is the receiver's
                     # contract and the CONSTRUCTOR path honours it silently — the same
                     # `!class:` spelling warned here for a body slot (`val_set`) and not for
                     # its ctor-param sibling (`train_set`).
@@ -1479,14 +1489,14 @@ def _apply_post_init_attrs(
                 else:
                     v = flow(v)
             elif isinstance(v, dict) and dict_at_slot_kind(existing) == "configurable":
-                # C1b (review 2026-08-13): the slot holds a LIVE @configurable child —
+                # C1b: the slot holds a LIVE @configurable child —
                 # walk INTO it and set its fields, exactly as configure() always has.
                 # The child OBJECT survives; nothing is reassigned on the host.
                 _apply_mapping_onto_live(existing, v, obj)
                 logger.trace(f"slot-apply: {k!r} -> live {type(existing).__name__} updated in place")
                 continue
             elif isinstance(v, dict) and dict_at_slot_kind(existing) == "opaque":
-                # User decision 2026-08-13: a mapping must never silently replace a
+                # User decision: a mapping must never silently replace a
                 # live object it cannot reach into. Refuse, located.
                 raise ConfigurationError(
                     f"{getattr(target, '__name__', target)} slot {k!r}{_at_yaml_loc(obj)} holds a live "
@@ -1501,7 +1511,7 @@ def _apply_post_init_attrs(
             try:
                 setattr(instance, k, v)
             except (AttributeError, TypeError) as exc:
-                # TypeError joins AttributeError (review 2026-08-19 ENG-10): a validating
+                # TypeError joins AttributeError (ENG-10): a validating
                 # __setattr__ — torch's "cannot assign 'int' as child module" — used to
                 # escape RAW and unlocated from a line the author never wrote.
                 # No path fits: the constructor did not take this key and the object
@@ -1526,8 +1536,8 @@ def _apply_post_init_attrs(
 def _apply_mapping_onto_live(child: Any, mapping: Dict[str, Any], node: Any) -> None:
     """Walk a config mapping INTO a live ``@configurable`` object — the load path's recurse arm.
 
-    The load-path twin of ``configure()``'s addressed-block recursion (C1b,
-    review 2026-08-13): each entry dispatches on what the CHILD's slot holds, via the
+    The load-path twin of ``configure()``'s addressed-block recursion (C1b):
+    each entry dispatches on what the CHILD's slot holds, via the
     ONE ``dict_at_slot_kind`` classifier — a marker is tuned, a nested live
     configurable child recurses, plain data is assigned, and an opaque live object
     refuses with a located error. Values are treated as the sibling paths treat
@@ -1642,7 +1652,7 @@ def _broadcast_onto_instance(
             # A ctor-DEFAULT marker is ONE object, evaluated at class definition and
             # reached from every instance — the id()-keyed instance memo then handed
             # every host in one pass the FIRST host's built child (two Cars, one
-            # Engine — review 2026-08-19 ENG-16), where the same code outside a pass
+            # Engine — ENG-16), where the same code outside a pass
             # and the body-slot spelling both build one per host. A default is a
             # RECIPE, not a shared node: copy it per instance so the memo keys a
             # per-host object (the memo write pins it — record 16). Sharing keeps its

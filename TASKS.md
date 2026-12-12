@@ -3,25 +3,78 @@
 Open work for this project. Cross-cutting / multi-project initiatives live in the
 workspace root `TASKS.md`. Completed items are not archived here — git history is the record.
 
-- [ ] **`@configurable` on a dataclass with `field(default_factory=...)` logs a WARNING at import** @bugs — measured 2026-09-28: decorating `@configurable @dataclass class Holder: items: List[int] = field(default_factory=list)` prints `WARNING | pydantic.json_schema:emit_warning | PydanticJsonSchemaWarning: Default value <factory> is not JSON serializable; excluding default from JSON schema` before any schema is asked for; the exported schema itself is right (`{'items': {'type': 'array', ...}}`, no default). The schema mirror passes the dataclass's `<factory>` sentinel as the field's default. A consumer project avoids `default_factory` for now.
-- [ ] **`${PLAIN}` interpolation — the env → config-key flip** @design — a bare `${IDENT}` is read as an ENVIRONMENT variable today (`${env:IDENT}` is the explicit spelling; `${a.b}` with a dot or bracket is a config key). Flipping the bare form to a config-key reference would make the three spellings one grammar. The workspace is ready — **0 bare `${IDENT}` interpolations remain** (every one is `${env:VAR}`), so the flip changes no workspace config's meaning — and it stays open because an unmigrated EXTERNAL config would silently change meaning rather than fail. Decide before 1.0; if flipped, it is a breaking minor.
-- [ ] **Triage the open findings of the 2026-08-13 review** @bugs — the report is no longer in the tree (`git show 5055b92:BUGS-2026-08-13.md`); 23 findings are open, no S1: P3, P5, P6, P12, P13, P14, I2, I6, I8–I11, E5, E8–E10, C5, C6, C8–C12, each with a runnable example and measured output. Bucket each into fix-now / later / ruled-deliberate.
-- [ ] **Triage the open findings of the 2026-08-22 review** @bugs — the report is no longer in the tree (`git show 5055b92:BUGS-2026-08-22.md`); 134 of its 145 findings are open, none S1. The 42 S2: PA2–PA5, PA8, PA9, SR2–SR4, SR6, SR9, SR10, BC3–BC7, ENG-2–ENG-8, ENG-19, CD2–CD4, CD6–CD11, N2–N6, R1–R3; 18 S3 and 74 S4 follow in the report. Bucket each into fix-now / later / ruled-deliberate, under the 2026-08-20 scope ruling (a located refusal or a documented limit, never new precedence machinery).
-- [ ] **BC10 — a later root `'**'` rider loses to a node's own rider** @bugs — reopened 2026-11-03. Repro:
+## Bugs
+
+- [ ] **A `field(default_factory=...)` default reaches the schema mirror as the dataclass sentinel.** For
+  `@configurable @dataclass class Holder: items: List[int] = field(default_factory=list)`,
+  `to_pydantic(Holder).model_json_schema()` emits `PydanticJsonSchemaWarning: Default value <factory> is not JSON
+  serializable` (the schema itself is right, without a default). Where: `confluid/pydantic_export.py`, the field
+  default. Done: the mirror passes the factory as `default_factory`, no warning, and a test builds that schema with
+  warnings as errors.
+- [ ] **BC10 — a later root `'**'` rider loses to a node's own rider.** Repro:
   ```yaml
   t: !class:Trainer
     '**': {wd: 0.5}                  # t's own rider
     optimizer: !class:Opt {lr: 1.0}
   '**': {lr: 9.0}                    # written last, should win
   ```
-  `optimizer.lr` is 1.0; without the `wd` line it is 9.0. Cause: `broadcast.py` `_emit_parent` merges the two riders into one key, which keeps the first one's position. Same in the merger: root `'**': {lr: 1}` then `'**.lr': 2`. Fix needs per-key rider positions, or one key per rider.
-- [ ] **BC11 — a slot built in code is reached by `'**.lr'` only** @bugs — reopened 2026-11-03. Repro: `Trainer.__init__` sets `self.optimizer = PartialClass(Opt, lr=0.1)`; then `'**.lr': 9.0` gives 9.0, but `t.**.lr: 9.0` and `Opt: {lr: 9.0}` leave 0.1 (expected 9.0, per `docs/broadcasting.md` "Deferred slots are configured, not skipped"). Cause: `engine.py` `root_pool` holds root-level keys only. `configure()` also leaves 0.1 now; the filing said it gave 9.0 — decide if that was deliberate first.
-- [ ] **hydraide — follow-ups** @feature — (a) whether `hydraide check` should ALSO verify both-spellings identity for a given file (`emit(tag form) == emit(plain form)`), not only idempotence; (b) 22 YAML files outside tests still carry a live `_target_:` (the `DatasetSplit` blocks of four training configs of a signal project, ten of its converted pane documents, seven `annotaide/annotaide/workspaces/**.yaml`, and `confluid.example.yaml`) — decide which are intentional and run `confluid.spelling.convert_file` over the rest when that tree is clean; (c) the guides' PROSE still names some concepts by their reserved-key spelling (`docs/targets.md`, `docs/broadcasting.md`) — a wording pass, not a codemod.
-- [ ] **`AppliedKey.loc` — a clickable `file:line` for the contest** @feature @low — `explain(key)` reports document ORDER, which is what explains a surprise; it cannot report WHERE, because only Fluid markers carry a location (`loader._stamp_loc`). A bare `lr: 0.9` has none: PyYAML's default mapping constructor discards per-key marks. Adding one means a location side-table built in `map_constructor` and carried through `_splice_includes` and `deep_merge`, both of which REORDER keys by design. Worth doing only if reading the index is not enough in practice.
-- [ ] **Architecture-review follow-ups** @cleanup
-  - [ ] **Seventeen independent recursive walkers** over the same node shapes (dict · list · `Fluid.kwargs` · `ScopeBlock.contents`), each with its own branch ladder (`merger` ×2, `engine` ×3, `loader`, `resolver` ×2, `scopes` ×2, `configurator` ×2, `dumper` ×2, `hydraide`, `validation`, plus `tune_marker`). The scopes mandate already treats a subset of this as a rule ("adding a node kind to one means adding it to all three"); a shared node-kind dispatcher would make that structural.
-  - [ ] **`confluid/env.py` still lives here.** `python-dotenv` is an optional extra, which removes the dependency cost, but the module hard-codes a workspace convention (`require=("DATA_ROOT",)`) inside a general-purpose published library. Moving it out is blocked on the notebook consumer ruled on 2026-08-09 — decide where it goes before 1.0.
-  - [ ] **`docs/performance.md`** reports throughput but not the SHAPE of the cost: `_scan_view` walks the whole visible view per marker, so cost grows with document WIDTH, not just node count (2,500 markers × ~45 keys = 113,000 predicate calls).
-  - [ ] **`RATIONALE.md`'s comparison table** has no OmegaConf / Fiddle / jsonargparse / pydantic-settings rows; the "bet" section names Fiddle and order-dependence, the table does not.
-- [ ] **Optionally expose a checkpoint-path output** @feature @low — needs the trainer to persist the flowed `lightning_trainer`/checkpoint dir on `self`, so `@output` can name it.
-- [ ] **A quoted marker string is refused without a `file:line`** @small @bugs — `optimizer: "!class:torch.optim.Adam"` raises `ConfigurationError: '!class:torch.optim.Adam' is a marker written as a quoted STRING, which confluid does not parse here …` and the message names no file or line (measured with `confluid.load` on a two-line YAML), against the workspace rule that a diagnostic names its location. Only Fluid markers carry a location (`loader._stamp_loc`; PyYAML discards the mark of a plain scalar); the refusal's docstring (`confluid/confluid/resolver.py:130-132`) says the gap is "tracked in `TASKS.md`", and this is that item. Either stamp the location where the refusal is raised, or document the limit and drop the docstring's pointer.
+  `optimizer.lr` is 1.0; without the `wd` line it is 9.0. The merger does the same with a root `'**': {lr: 1}`
+  followed by `'**.lr': 2`. Where: `_emit_parent` in `confluid/broadcast.py` merges the two riders into one key, which
+  keeps the first one's position. Done: riders carry a position per key (or stay one key per rider), `lr` is 9.0, and
+  a test in `tests/test_document_order.py` holds it.
+- [ ] **BC11 — a slot built in code is reached by `'**.lr'` only.** With `self.optimizer = PartialClass(Opt, lr=0.1)`
+  in `Trainer.__init__`, `'**.lr': 9.0` gives 9.0, but `t.**.lr: 9.0` and `Opt: {lr: 9.0}` leave 0.1, against
+  `docs/broadcasting.md` → "Deferred slots are configured, not skipped". Where: `root_pool` in `confluid/engine.py`
+  holds root-level keys only. Done: the three spellings give 9.0 on `load()`, with a test; decide first whether
+  `configure()` leaving 0.1 is deliberate.
+- [ ] **A quoted marker string is refused without a `file:line`.** `optimizer: "!class:torch.optim.Adam"` raises a
+  `ConfigurationError` that names no file or line: only Fluid markers carry a location (`loader._stamp_loc`), PyYAML
+  discards a plain scalar's mark. Where: the refusal in `confluid/resolver.py`, whose docstring points at this entry.
+  Done: the message names the location, or the limit is documented in `docs/errors.md` and the docstring's pointer
+  removed.
+- [ ] **Triage the open findings of the 2026-08-13 review.** The report is `git show 5055b92:BUGS-2026-08-13.md`;
+  open, none S1: P3, P5, P6, P12, P13, P14, I2, I6, I8–I11, E5, E8–E10, C5, C6, C8–C12, each with a runnable example.
+  Done: each is fixed, filed here as its own entry, or recorded as deliberate.
+- [ ] **Triage the open findings of the 2026-08-22 review.** The report is `git show 5055b92:BUGS-2026-08-22.md`;
+  open, none S1 — the S2 ones: PA2–PA5, PA8, PA9, SR2–SR4, SR6, SR9, SR10, BC3–BC7, ENG-2–ENG-8, ENG-19, CD2–CD4,
+  CD6–CD11, N2–N6, R1–R3; the S3 and S4 ones follow in the report. Done: as above, under the ruling of 2026-08-20 (a
+  located refusal or a documented limit, never new precedence machinery).
+
+## Design
+
+- [ ] **`${IDENT}` — environment variable or config key.** A bare `${IDENT}` reads an ENVIRONMENT variable
+  (`${env:IDENT}` is the explicit spelling; `${a.b}` is a config key). Reading the bare form as a config key would
+  make the three spellings one grammar, and would silently change the meaning of an external config that still uses
+  it. Where: `confluid/resolver.py`, `docs/interpolation.md`. Done: decided before 1.0; if flipped, a breaking minor
+  release with its CHANGELOG entry.
+- [ ] **`confluid/env.py` hard-codes one workspace's convention** (`require=("DATA_ROOT",)`) inside a general
+  library. Moving it out waits for a home for its notebook use (kept by the user, 2026-08-09). Done: decided before
+  1.0 where it goes.
+
+## Features
+
+- [ ] **`hydraide check` — both-spellings identity.** `check` verifies idempotence only. Decide whether it also
+  verifies `emit(tag form) == emit(plain form)` for a file. Where: `confluid/hydraide.py`, `confluid/cli.py`.
+- [ ] **Hand-written `_target_` in shipped YAML.** Decide whether `confluid.example.yaml` keeps the reserved-key
+  spelling on purpose (it documents it); any other hand-written file goes through `confluid.spelling.convert_file`.
+- [ ] **The guides' prose names concepts by their reserved-key spelling** (`docs/targets.md`,
+  `docs/broadcasting.md`). Done: the prose uses the tag spelling, the reserved key only where the machine form is
+  the subject.
+- [ ] **`AppliedKey.loc` — a `file:line` for each contestant** (low priority). `explain(key)` reports document ORDER;
+  it cannot say WHERE, since a bare `lr: 0.9` carries no location. Where: a location side-table built in
+  `loader.map_constructor` and carried through `_splice_includes` and `deep_merge`, which reorder keys. Done:
+  `AppliedKey` carries a location for bare keys — worth doing only if reading the order proves not enough.
+- [ ] **A checkpoint-path `@output`** (low priority). An `@output` can only name a value its object keeps; the
+  consuming trainer does not keep its checkpoint folder on `self`. Done on confluid's side: nothing until it does.
+
+## Cleanup
+
+- [ ] **The recursive walkers share no node-kind dispatch.** Each walker over dict · list · `Fluid.kwargs` ·
+  `ScopeBlock.contents` (`merger`, `engine`, `loader`, `resolver`, `scopes`, `configurator`, `dumper`, `hydraide`,
+  `validation`, `tune_marker`) has its own branch ladder; `AGENTS.md` → "Scopes" holds three of them to one rule by
+  hand. Done: one shared dispatcher, so a new node kind is added in one place.
+- [ ] **`docs/performance.md` reports throughput, not the shape of the cost.** `_scan_view` walks the whole visible
+  view per marker, so cost grows with document WIDTH. Done: the page says so, and `examples/performance.py` measures
+  a wide document.
+- [ ] **`RATIONALE.md`'s comparison table has no OmegaConf, Fiddle, jsonargparse or pydantic-settings rows;** its
+  prose names two of them. Done: the rows are there.

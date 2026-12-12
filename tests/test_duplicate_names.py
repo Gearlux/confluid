@@ -221,7 +221,7 @@ def test_lookup_by_class_object_is_identity_not_name() -> None:
 
 
 def test_lookup_by_an_unregistered_subclass_object_is_NOT_the_parent() -> None:
-    """R4 (review 2026-08-19) — the read-side twin of the own-mark rule the write
+    """R4 — the read-side twin of the own-mark rule the write
     side has had all along: a subclass inherits `__confluid_name__`, so the name
     fallback answered with the PARENT class for a class that was never registered."""
 
@@ -794,11 +794,10 @@ def test_same_qualname_classes_do_not_share_an_accept_list() -> None:
     """The introspection caches key on IDENTITY, not on ``module.QualName``.
 
     Two classes defined in ONE scope share that dotted name — which is why
-    ``registry._claim_key`` suffixes ``~N`` — and until 2026-08-11 the five
-    per-pass introspection caches keyed on the raw name, so the second class was
-    served the FIRST one's accept-list. The measured consequence was silent: the
-    second class built on its defaults and had the other's key ``setattr``-ed onto
-    it as a post-init attribute. Real triggers are class factories, plugin loaders
+    ``registry._claim_key`` suffixes ``~N``. A per-pass introspection cache keyed on
+    the raw name served the second class the FIRST one's accept-list. The measured
+    consequence was silent: the second class built on its defaults and had the
+    other's key ``setattr``-ed onto it as a post-init attribute. Real triggers are class factories, plugin loaders
     building classes in a loop, and parametrised fixtures.
     """
     from confluid import configurable, load

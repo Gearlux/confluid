@@ -193,7 +193,7 @@ with `_scope_:` — only the container differs.
 
 A marker that does not make sense is a located `ConfigurationError` at load,
 never a silently degraded value — in BOTH spellings. The tag form refuses the
-shapes that used to drop data in silence:
+shapes that would drop data in silence:
 
 ```yaml
 x: !class:Foo bar              # a scalar after the tag — kwargs are a mapping or (k=v)
@@ -227,29 +227,30 @@ processor's response open — PyYAML keeps the last value silently. Confluid rai
 instead, because the discarded value is invisible:
 
 ```yaml
-include: a.yaml
+lr: 0.1
 x: 1
-include: b.yaml      # duplicate key 'include' at main.yaml:3:1 (first written at line 1)
+lr: 0.5      # duplicate key 'lr' at main.yaml:3:1 (first written at line 1)
 ```
 
-`a.yaml` would never have been read, and the survivor would splice at line 1's
-position (a collapsed duplicate keeps first-insertion order), so `x: 1` would
-beat a value from `b.yaml` the author wrote *below* it. To pull in several files,
-write one key with a list:
+`lr: 0.1` … `lr: 0.5` in one mapping is a differently-trained run, not a preference.
+
+**`include:` is the one key a mapping may write more than once,** each pasted where
+it stands (architecture record 45). A base included first is overridden by the
+lines below it; a file included last overrides them:
 
 ```yaml
-x: 1
-include: [a.yaml, b.yaml]      # both read, both override x
+include: base.yaml            # pasted here: everything below overrides it
+lr: 0.3
+include: mine.settings.yaml   # pasted here: it overrides everything above
 ```
 
-The same refusal applies to any repeated key — `lr: 0.1` … `lr: 0.5` in one
-mapping is a differently-trained run, not a preference. A `<<:` merge key
+One key with a list, `include: [a.yaml, b.yaml]`, still pastes both at that line. A `<<:` merge key
 overridden by a local key of the same name is *not* a duplicate; that is ordinary
 override semantics.
 
 **A reserved key cannot be written as part of a dotted key.** Reserved keys are
 read while the document is parsed; dotted keys are expanded afterwards. So
-`model._target_: Box` could never become a marker — it used to leave a literal
+`model._target_: Box` could never become a marker — it would leave a literal
 `_target_` key in the loaded config as ordinary data. Write it nested:
 
 ```yaml
@@ -259,7 +260,7 @@ model:                    # write this
 ```
 
 Every *other* key works dotted, including one that merges into a marker written
-above it — which is what made the old failure easy to miss:
+above it — which is why the refused spelling is easy to miss:
 
 ```yaml
 model:
@@ -292,7 +293,8 @@ diff = check("resolved.yaml")      # a committed artefact that drifts fails CI
 ```
 
 (The `hydraide` *command* — `hydraide emit … --output …` / `hydraide check …` —
-ships with the CLI framework built on confluid; confluid ships the functions.)
+ships with confluid's `cli` extra, `pip install 'confluid[cli]'`; see
+[hydraide → The command line](hydraide.md#the-command-line).)
 
 And back: a file in this spelling that you want to *edit* again is converted line
 by line — comments and layout kept — by `confluid.spelling.to_tags`, whose file

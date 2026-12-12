@@ -32,7 +32,7 @@ For each `@configurable` (or registered) instance, `dump()` emits a
 
 Values follow the same rules recursively: a nested configurable dumps as its
 own `_target_:` node, a shared instance reached twice dumps once and is
-referenced (`${ref:...}`), a deferred slot still holding a partial marker dumps
+aliased (a YAML anchor, `&id001` … `*id001`), a deferred slot still holding a partial marker dumps
 as `_partial_: true` — deferred in, deferred out.
 
 **Every value is emitted, including one equal to its default.** That is what
@@ -193,6 +193,25 @@ constructor argument is too heavy to hold; that deliberately relaxes the
 round-trip for that class — the trade-off is documented in
 [Eager Classes](eager-classes.md).
 
+## Has the dump changed?
+
+A cache that names what it keeps by a hash of the dump asks one question before every use: is the object still
+what it was? Dumping it again to compare the text pays the YAML writer every time. `dump_key(obj)` is what `dump()`
+is about to write, taken one step before it becomes text:
+
+```python
+from confluid import dump, dump_key
+
+key = dump_key(step, qualified=True)
+if key != last_key:                                   # equal keys: dump() would write the same text
+    text, last_key = dump(step, qualified=True), key  # the YAML writer runs only now
+```
+
+Two equal keys mean the same text, because the dumper itself builds the key: a class's name, a registered
+spelling, a path written as its string and one value held in two places (an anchor in the text) decide the key as
+they decide the text. A key can be held in a set or a dict. It is not text, and it is not kept the same between
+two versions of confluid: where a name must last, keep the text or a hash of it.
+
 ## A graph as a Python script
 
 `dump_python(obj)` writes the same graph as Python: each class imported by its module, each object a constructor call
@@ -236,6 +255,7 @@ Runnable: [`examples/python_script/`](../examples/python_script/README.md).
 builds a two-stage pipeline, exercises its derived (property-held) state,
 dumps it, and asserts the round trip: the dump carries only the configured
 inputs — the derived state provably stays out of the YAML — and the
-reconstructed pipeline rebuilds it to identical values. For the eager-class
+reconstructed pipeline rebuilds it to identical values. It ends with `dump_key`
+telling a changed object from an unchanged one. For the eager-class
 side of the round trip (captured kwargs), see
 [`examples/eager_classes.py`](../examples/eager_classes.py).

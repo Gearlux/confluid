@@ -284,7 +284,7 @@ def test_class_into_lazy_default_slot_is_deferred_SILENTLY(monkeypatch: Any) -> 
     The slot's ``Partial`` declaration is the receiver's contract, and the CONSTRUCTOR path
     honours it silently; the post-init path used to WARN for the same spelling, so one
     config's `val_set: !class:…` warned while its `train_set: !class:…` (a ctor param) did
-    not (user ruling 2026-08-22: same contract, same silence — a DEBUG line names the slot
+    not (user ruling: same contract, same silence — a DEBUG line names the slot
     and the document location). Asserted by patching the ENGINE module logger directly —
     loggair does not propagate into stdlib logging, so ``caplog`` cannot see it.
     """
@@ -430,10 +430,8 @@ def test_an_unresolvable_body_annotation_degrades_rather_than_raising() -> None:
 
 
 def test_partial_param_names_is_the_one_deferred_slot_authority() -> None:
-    """The class-side scan is THE answer — the generated-model stamp that used to
-    mirror it (``partial_param_names_of`` / ``_confluid_lazy_params``) was a parallel
-    mechanism nobody consumed and was removed 2026-08-13; a generated model carries
-    no lazy metadata to drift from this."""
+    """The class-side scan is THE answer — a generated model carries no lazy metadata
+    (no ``partial_param_names_of`` / ``_confluid_lazy_params`` stamp) to drift from this."""
     from confluid import PartialClass, configurable
     from confluid.pydantic_export import to_pydantic
 

@@ -54,7 +54,8 @@ fallback** for transformed params. `dump()` → `load()` reconstructs an equival
 
 Related fidelity rule: an explicit `None` on a parameter whose default is *not* `None` dumps as
 `param: null` (omitting it would silently reload the default). A `None` on a `None`-defaulted
-parameter is still omitted — that omission is lossless.
+parameter is still omitted — that omission is lossless. A body slot's default is the literal its
+`__init__` assigns (`self.mode = None`); a body slot with no literal default dumps its `None`.
 
 ### Known degradations
 
@@ -64,8 +65,6 @@ parameter is still omitted — that omission is lossless.
   covers them.
 - **`__slots__` / frozen instances**: the stamp is silently skipped (the instance rejects arbitrary
   attributes); slot-stored params still dump via the live attribute.
-- **Body-slot attributes** (`__init__`-body assignments) holding an explicit `None` are omitted
-  from dumps — body slots have no introspectable signature default to compare against.
 - Captured kwargs are held **by reference** for the instance lifetime — the same lifetime a
   param-storing class would give them. This matters when a constructor argument is a **heavy,
   disposable object** (a large tensor, a loaded dataset, an open connection) that `__init__`

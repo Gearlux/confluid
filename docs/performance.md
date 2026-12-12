@@ -46,23 +46,14 @@ load(settled) 2500 markers   best    245.3 ms   mean    248.2 ms      10191 mark
 configure     2500 markers   best    188.4 ms   mean    190.5 ms      13268 markers/s
 ```
 
-Recorded 2026-08-17, after the runtime started consuming the settled document
-([Architecture Decisions](architecture.md) record 19). Two things moved
-and both are the SAME cause: the benchmark's 2,500 markers sit under plain
-mappings (`groups.g0.s0.m0`), and construction used to descend one level only,
-so `load` built **none** of them and `configure` then walked a tree of
-unbuilt markers (`12.7 ms`). Now every marker is built (`instantiate` recurses
-through plain containers), so `load` includes 2,500 constructions at the
-same wall time as before — the second broadcast into each marker's own kwargs at
-construction is gone, which is what paid for it — and `configure` walks 2,500
-live objects (`162 ms`) — the number it always claimed to measure.
+The benchmark's 2,500 markers sit under plain mappings (`groups.g0.s0.m0`).
+Every marker is built (`instantiate` recurses through plain containers), so
+`load` includes 2,500 constructions and `configure` walks 2,500 live objects.
 
-Since `configure()` runs through the document (record 19) it costs
-`188 ms` on the same tree: the objects become a marker document, the FULL
-resolution pass runs over it, and the settled values are written back — the
-price of not having a second implementation of the rule. `load` /
-`load(until="settled")` are unchanged (the slot key is threaded through the pass rather than
-searched for, which is what kept the ordering fixes free).
+`configure()` runs through the document
+([Architecture Decisions](architecture.md) record 19): the objects become a
+marker document, the FULL resolution pass runs over it, and the settled values
+are written back — the price of not having a second implementation of the rule.
 
 
 ## Profiling mode

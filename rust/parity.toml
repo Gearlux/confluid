@@ -1,0 +1,108 @@
+# Which Rust file follows which Python module or name. `aisland parity` reads this file and says what changed on
+# either side since the pairs were last accepted (`aisland parity --accept`, which writes parity.lock.json).
+# A pair may carry `differs = ["<an accepted difference, with its reason>"]`.
+
+watch = ["confluid"]
+
+[[pair]]
+rust = "confluid/src/broadcast.rs"
+python = ["confluid.broadcast"]
+
+[[pair]]
+rust = "confluid/src/configurator.rs"
+python = ["confluid.configurator"]
+
+[[pair]]
+rust = "confluid/src/dumper.rs"
+python = ["confluid.dumper"]
+
+[[pair]]
+rust = "confluid/src/engine.rs"
+python = ["confluid.engine"]
+
+[[pair]]
+rust = "confluid/src/env.rs"
+python = ["confluid.env"]
+
+[[pair]]
+rust = "confluid/src/fluid.rs"
+python = ["confluid.fluid"]
+
+[[pair]]
+rust = "confluid/src/hydraide.rs"
+python = ["confluid.hydraide"]
+
+[[pair]]
+rust = "confluid/src/keys.rs"
+python = ["confluid.keys"]
+
+[[pair]]
+rust = "confluid/src/loader.rs"
+python = ["confluid.loader"]
+
+[[pair]]
+rust = "confluid/src/merger.rs"
+python = ["confluid.merger"]
+
+[[pair]]
+rust = "confluid/src/notes.rs"
+python = ["confluid.notes"]
+
+[[pair]]
+rust = "confluid/src/packages.rs"
+python = ["confluid.packages"]
+
+[[pair]]
+rust = "confluid/src/registry.rs"
+python = ["confluid.registry"]
+
+[[pair]]
+rust = "confluid/src/report.rs"
+python = ["confluid.report"]
+
+[[pair]]
+rust = "confluid/src/resolver.rs"
+python = ["confluid.resolver"]
+
+[[pair]]
+rust = "confluid/src/scopes.rs"
+python = ["confluid.scopes"]
+
+[[pair]]
+rust = "confluid/src/state.rs"
+python = ["confluid.state"]
+
+[[pair]]
+rust = "confluid/src/validation.rs"
+python = ["confluid.validation"]
+
+[[pair]]
+rust = "confluid/src/error.rs"
+python = ["confluid.exceptions"]
+
+[[pair]]
+rust = "confluid/src/lib.rs"
+python = ["confluid"]
+
+[[pair]]
+rust = "confluid/src/schema.rs"
+python = ["confluid.schema", "confluid.llm_schema"]
+
+[[pair]]
+rust = ["confluid/src/traits.rs", "confluid-macros/src/lib.rs"]
+python = ["confluid.decorators", "confluid.partial"]
+
+[[pair]]
+rust = "confluid/src/bin/hydraide.rs"
+python = ["confluid.cli"]
+
+[python_only]
+"confluid._models" = "no Rust file follows it"
+"confluid.bake" = "no Rust file follows it"
+"confluid.introspect" = "no Rust file follows it"
+"confluid.locate" = "no Rust file follows it"
+"confluid.mandatory" = "no Rust file follows it"
+"confluid.no_broadcast" = "no Rust file follows it"
+"confluid.pydantic_export" = "no Rust file follows it"
+"confluid.python_dump" = "no Rust file follows it"
+"confluid.spelling" = "no Rust file follows it"

@@ -2,8 +2,8 @@
 
 Confluid's one precedence rule runs on two paths: the LOAD path
 (``broadcast._prepare_kwargs`` merging a document onto markers) and the
-CONFIGURE path (``configurator._apply`` walking live objects). A 2026-08-08
-audit catalogued every behavioral difference between them (D1-D5; see
+CONFIGURE path (``configurator._apply`` walking live objects). An audit
+catalogued every behavioral difference between them (D1-D5; see
 ``docs/architecture.md`` records 3 and 8) ahead of unifying the walk itself.
 
 This file pins the catalogue:
@@ -12,8 +12,8 @@ This file pins the catalogue:
   cross-referencing its twin — so future drift in EITHER direction fails a
   named test instead of passing silently;
 * the UNIFIED ones are pinned in their post-unification state: D2, D3
-  (adjudicated to the load path's stricter gates, 2026-08-08) and D5 plus its
-  uncatalogued mirror (adjudicated 2026-08-09 to "rider content aimed at a
+  (adjudicated to the load path's stricter gates) and D5 plus its
+  uncatalogued mirror (adjudicated to "rider content aimed at a
   declared deferred slot reaches it — both paths, both value shapes", as a
   full spelling×path matrix below, because the mirror cell had NO pin: the
   parity suites compared live-attribute application and the deferred-slot
@@ -97,7 +97,7 @@ def test_d4_configure_path_now_applies_it_too() -> None:
 # --------------------------------------------------------------------------- #
 
 # Every spelling that aims a value at the deferred ``engine`` slot's ``power``
-# knob. Adjudicated 2026-08-09: ALL of them apply on BOTH paths. Before, the
+# knob. Adjudicated: ALL of them apply on BOTH paths. Before, the
 # rider cells were CROSSED — the mapping worked on configure only (D5) and the
 # scalar on load only (the uncatalogued mirror; measured: the identical
 # ``'**.optimizer.lr': 0.01`` document trained at the code default on one path
@@ -170,7 +170,7 @@ def test_d5_gated_delivery_respects_the_no_broadcast_opt_out_on_both_paths() -> 
 
 # --------------------------------------------------------------------------- #
 # D2 / D3 — the UNIFIED gates (adjudicated to the engine's stricter cascade,
-# 2026-08-08; both paths now share broadcast.merge_bare_pool_into_kwargs)
+# so both paths share broadcast.merge_bare_pool_into_kwargs)
 # --------------------------------------------------------------------------- #
 
 
@@ -216,7 +216,7 @@ def test_d3_a_same_target_fluid_never_tunes_a_deferred_slot() -> None:
 
 # --------------------------------------------------------------------------- #
 # D6 — a function-OBJECT target is introspected as ITSELF (both paths,
-# adjudicated 2026-08-10). Five of six target-normalization sites degraded a
+# adjudicated). Five of six target-normalization sites degraded a
 # code-built ``PartialClass(builder_fn, …)`` slot to an unresolvable target
 # (``resolve_class`` is string/type-only): the engine cascade then ran with NO
 # NoBroadcast gates while the public ``accepts_broadcast`` said the key was
@@ -296,7 +296,7 @@ def test_d3_a_fluid_never_rides_the_kwargs_catchall_into_a_deferred_slot() -> No
 
 # ---------------------------------------------------------------------------
 # The block-vs-bare contest agrees across paths, in EVERY ordering
-# (review 2026-08-13 C2)
+# (C2)
 #
 # One deferred slot, two competing specs — a bare sweep key and a class block
 # addressing the slot — written in the three possible orders. The two EDGE
@@ -358,7 +358,7 @@ def test_the_block_vs_bare_contest_agrees_across_BOTH_paths(layout: str) -> None
 
 # ---------------------------------------------------------------------------
 # The C2 verdict binds the ADDRESSED node, never its subtree
-# (review 2026-08-19 BC5 — a regression from the C2 fix itself)
+# (BC5 — a regression from the C2 fix itself)
 #
 # `Trainer: {optimizer: {lr: 5.0}}` addresses the optimizer SLOT. The verdict
 # ("the block out-positioned the bare `lr`") must protect the optimizer's own
@@ -409,7 +409,7 @@ def test_a_block_verdict_protects_the_slot_but_not_its_descendants(
 
 
 # ---------------------------------------------------------------------------
-# review 2026-08-22 BC1 — a class-name block reaching a GRANDCHILD, written after a
+# BC1 — a class-name block reaching a GRANDCHILD, written after a
 # bare key, lost to it: the block's value landed in the grandchild's own kwargs at
 # the grandchild's EARLIER position, and the per-slot verdict (pop the beaten bare
 # keys from the addressed slot's view) cut the bare key off from the middle node

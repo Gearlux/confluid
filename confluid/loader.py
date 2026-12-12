@@ -28,7 +28,18 @@ import yaml
 from loggair import get_logger
 
 from confluid.exceptions import CircularIncludeError, ConfigFileNotFoundError, ConfigurationError, ScopeError
-from confluid.keys import _REMOVED_CLONE_KEY, NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, RESERVED_KEYS, SCOPE_KEY, TARGET_KEY
+from confluid.keys import (
+    _REMOVED_CLONE_KEY,
+    INCLUDE_KEY,
+    NOTSCOPE_KEY,
+    PARTIAL_KEY,
+    REF_KEY,
+    REPEATED_INCLUDE_PREFIX,
+    RESERVED_KEYS,
+    SCOPE_KEY,
+    TARGET_KEY,
+    is_include_key,
+)
 from confluid.merger import deep_merge, document_copy, expand_dotted_keys
 from confluid.packages import is_package_reference, resolve_package_reference
 from confluid.resolver import (
@@ -47,6 +58,7 @@ from confluid.scopes import (
     refuse_undeclared_bare_scopes,
     resolve_scopes,
 )
+from confluid.state import _active_report
 
 logger = get_logger("confluid.loader")
 
@@ -63,7 +75,7 @@ logger = get_logger("confluid.loader")
 # the engine's _ENGINE_STATE): populated only inside ``load(..., return_paths=True)``.
 _INCLUDE_ACCUMULATOR: ContextVar[Optional[List[Path]]] = ContextVar("confluid_include_accumulator", default=None)
 #: Sibling accumulator for `import:` directives — pass 2 consumes the key, so an emitted
-#: document lost its imports and could not reload in a fresh process (review 2026-08-19 CD13).
+#: document lost its imports and could not reload in a fresh process (CD13).
 #: `hydraide.emit()` activates it to re-emit the directive; None = off (zero cost).
 _IMPORT_ACCUMULATOR: ContextVar[Optional[List[str]]] = ContextVar("confluid_import_accumulator", default=None)
 #: The files the caller of ``load(..., texts=…)`` holds in memory, by RESOLVED path — set for that
@@ -263,7 +275,7 @@ def _reserved_to_marker(mapping: Dict[str, Any]) -> Any:
 
     if _REMOVED_CLONE_KEY in mapping:
         raise ConfigurationError(
-            f"{_REMOVED_CLONE_KEY} was removed (2026-08-15) — it had no users, and independence "
+            f"{_REMOVED_CLONE_KEY} was removed — it had no users, and independence "
             f"has one spelling: write the marker again. To SHARE one instance use {REF_KEY} / ${{ref:...}}"
         )
 
@@ -285,7 +297,7 @@ def _reserved_to_marker(mapping: Dict[str, Any]) -> Any:
     # ``_partial_`` is a MODIFIER and only the ``_target_`` branch below reads it.
     # Every other discriminator returns before that read, so the key used to be
     # stripped into oblivion: `{_ref_: proto, _partial_: true}` flowed EAGERLY with
-    # no error (review 2026-08-13 P10). Refusing here — one site, before the branches
+    # no error (P10). Refusing here — one site, before the branches
     # — is what the "malformed marker raises, never degrades" rule requires, and it
     # is why the lone-modifier message above no longer advertises the other four.
     if PARTIAL_KEY in mapping and key != TARGET_KEY:
@@ -329,7 +341,7 @@ def _reserved_to_marker(mapping: Dict[str, Any]) -> Any:
                     f"for a boolean DIMENSION with no value"
                 )
             if value is not None and not isinstance(value, str):
-                # Same trap one type over (review 2026-08-19 PA20): YAML coerces `0.10`
+                # Same trap one type over (PA20): YAML coerces `0.10`
                 # to the float 0.1 and `010` to the int 8, so the str() mint produced
                 # '0.1' / '8' — values the tag spelling (which keeps its text) and the
                 # CLI activation string never match. Quote it, like the boolean.
@@ -377,7 +389,7 @@ def _node_key_names(node: yaml.nodes.MappingNode, seen: Optional[Dict[int, Any]]
     plain data — while ``construct_mapping(deep=True)`` one branch later resolves
     the merge perfectly well. That is why ONE unrelated literal reserved key on
     the node was enough to make the anchor's ``_target_`` work: the conversion
-    was never the problem, only this gate (review 2026-08-13 P2).
+    was never the problem, only this gate (P2).
 
     ``seen`` is id-keyed and its VALUE is the node — recording IS pinning, per the
     id-keyed-store mandate. The guard is not theoretical: a node whose merge key
@@ -420,6 +432,7 @@ def _refuse_malformed_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
     for the four tag constructors) go through here, so a new key-shape rule cannot
     be added to one spelling and forgotten in the other.
     """
+    _number_repeated_includes(node)
     _refuse_duplicate_keys(node, loader)
     _refuse_dotted_reserved_keys(node, loader)
     _refuse_empty_dotted_segments(node)
@@ -430,7 +443,7 @@ def _refuse_empty_dotted_segments(node: yaml.nodes.MappingNode) -> None:
     """Refuse a dotted key with an EMPTY segment (``a..b``, ``.c``, ``d.``).
 
     Expansion would mint a literal ``\'\'`` key nothing can ever address
-    (PA30, review 2026-08-19: ``{'a': {'': {'b': 1}}}``, silently).
+    (PA30: ``{'a': {'': {'b': 1}}}``, silently).
     """
     for key_node, _ in node.value:
         if getattr(key_node, "tag", "") == "tag:yaml.org,2002:merge":
@@ -449,8 +462,8 @@ def _refuse_tagged_merge_sources(node: yaml.nodes.MappingNode) -> None:
 
     A YAML merge copies KEY/VALUE pairs; a tag is a node property it cannot
     copy, so the merged mapping silently loaded as an inert plain dict while
-    the reserved-key spelling of the same anchor merged into a marker (PA21,
-    review 2026-08-19). Anchor the reserved-key spelling instead.
+    the reserved-key spelling of the same anchor merged into a marker (PA21).
+    Anchor the reserved-key spelling instead.
     """
     for key_node, value_node in node.value:
         if getattr(key_node, "tag", "") != "tag:yaml.org,2002:merge":
@@ -478,7 +491,7 @@ def _refuse_dotted_reserved_keys(node: yaml.nodes.MappingNode, loader: yaml.Safe
     afterwards, so by the time ``_target_`` is a key of its own mapping there is
     nobody left to convert it. The document kept a literal ``_target_`` as ordinary
     data, and ``flow()`` did not rescue it either — it reached the consumer as
-    ``{'_target_': 'Widget'}`` (review 2026-08-13 P16).
+    ``{'_target_': 'Widget'}`` (P16).
 
     Every other key works dotted, INCLUDING a kwarg merging into an already-nested
     marker (``model: {_target_: Widget}`` plus ``model.size: 3`` builds a
@@ -519,7 +532,7 @@ def _refuse_duplicate_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
     duplicate keeps first-insertion order), inverting the documented "a later
     line overrides an earlier one" rule. An ordinary key loses its first value
     the same way — ``lr: 0.1`` … ``lr: 0.5`` is a differently-trained run
-    (review 2026-08-13 P11).
+    (P11).
 
     Identity is ``(tag, value)``, not text: ``1:`` and ``"1":`` are an int key
     and a str key, and PyYAML keeps both (measured: ``{1: 'one', '1': 'two'}``).
@@ -535,17 +548,35 @@ def _refuse_duplicate_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
         first_line = seen.get(identity)
         if first_line is not None:
             where = _node_where(key, loader)
-            hint = (
-                " To pull in several files, write ONE key with a list: include: [a.yaml, b.yaml]."
-                if key.value == "include"
-                else ""
-            )
             raise ConfigurationError(
                 f"duplicate key {key.value!r} at {where} (first written at line {first_line}) — YAML "
                 f"requires a mapping's keys to be unique. Keeping the last value silently discards "
-                f"the first, which is what PyYAML would do.{hint}"
+                f"the first, which is what PyYAML would do."
             )
         seen[identity] = key.start_mark.line + 1
+
+
+def _number_repeated_includes(node: yaml.nodes.MappingNode) -> None:
+    """Keep EVERY ``include:`` of the mapping ``node``, each where it was written: the second (third, …) key is
+    renamed ``include\x00<n>`` (``keys.REPEATED_INCLUDE_PREFIX``) before the mapping is built, so YAML's one key
+    per name loses none of them and the dict keeps their order — the order :func:`_splice_includes` pastes them in.
+    A mapping may then include a base first, override it, and include another file last::
+
+        include: base.yaml            # pasted here: everything below overrides it
+        lr: 0.3
+        include: mine.settings.yaml   # pasted here: it overrides everything above
+
+    Not a new precedence rule: each include is pasted at its line, as one ``include:`` always was. Only a plain
+    ``include`` key is numbered; a run twice over the same node finds the repeats numbered already."""
+    seen = 0
+    for key, _ in node.value:
+        if isinstance(key, yaml.nodes.ScalarNode) and key.tag == "tag:yaml.org,2002:str":
+            if key.value == INCLUDE_KEY:
+                seen += 1
+                if seen > 1:
+                    key.value = f"{REPEATED_INCLUDE_PREFIX}{seen}"
+            elif key.value.startswith(REPEATED_INCLUDE_PREFIX):
+                seen += 1
 
 
 def _str_keyed_mapping(loader: yaml.SafeLoader, node: yaml.nodes.MappingNode) -> Dict[str, Any]:
@@ -612,7 +643,7 @@ def _register_constructors() -> None:
     def ref_constructor(loader: yaml.SafeLoader, tag_suffix: str, node: yaml.nodes.Node) -> Any:
         # A mapping body carries kwargs that TUNE the referent (`resolver.fold_reference_kwargs`)
         # — the same thing the reserved-key spelling `{_ref_: x, k: v}` stores; discarding it
-        # here was the tag half of review 2026-08-19 PA10.
+        # here was the tag half of PA10.
         ref = Reference(tag_suffix)
         if isinstance(node, yaml.nodes.MappingNode):
             ref.kwargs.update(_str_keyed_mapping(loader, node))
@@ -621,7 +652,7 @@ def _register_constructors() -> None:
     def _refuse_degrading_tag_shapes(
         factory_label: str, tag_suffix: str, instant: Any, node: yaml.nodes.Node, loader: yaml.SafeLoader
     ) -> None:
-        """The malformed-marker rule for the tag spelling (review 2026-08-19 PA11).
+        """The malformed-marker rule for the tag spelling (PA11).
 
         Every shape here used to DEGRADE silently — a scalar or sequence body was
         dropped whole, and a spaced inline (`!class:Foo(a=1, b=2)` — YAML cuts the tag
@@ -656,7 +687,7 @@ def _register_constructors() -> None:
         factory_label: str, tag_suffix: str, mapping: dict, node: yaml.nodes.Node, loader: yaml.SafeLoader
     ) -> None:
         # A reserved key inside a TAGGED body silently became a constructor kwarg
-        # literally named `_target_` (review 2026-08-19 PA28) — the mixed node is one
+        # literally named `_target_` (PA28) — the mixed node is one
         # spelling too many. Class-family tags only: a scope block's body keys are
         # ordinary config keys and may legitimately splice a `_target_:` mapping.
         conflicting = sorted(k for k in mapping if isinstance(k, str) and k in RESERVED_KEYS)
@@ -721,10 +752,9 @@ def _register_constructors() -> None:
           only way to write a conditional list ITEM, and a mapping body cannot express it.
         * **scalar** — one conditional VALUE, substituted at the wrapper's position.
 
-        Until 2026-08-01 only the mapping branch was built and everything else became
-        ``{}``: a sequence- or scalar-bodied block was a silent no-op with no diagnostic,
-        and the matching branches in ``_resolve_list`` were unreachable from YAML. An
-        EMPTY body (``if_x: !scope:debug`` with nothing under it) still yields ``{}`` —
+        All three are built: building the mapping branch alone would make a sequence- or
+        scalar-bodied block ``{}``, a silent no-op with no diagnostic. An
+        EMPTY body (``if_x: !scope:debug`` with nothing under it) yields ``{}`` —
         "declares nothing" is a real state, and it is what keeps such a placeholder inert
         rather than splicing an empty string.
         """
@@ -735,7 +765,7 @@ def _register_constructors() -> None:
         if not key or not key.strip():
             # A positive block on the dimension named '' can never fire, so the body
             # vanished without a word — while the reserved-key spelling refused
-            # (review 2026-08-19 PA19; two spellings, one behaviour).
+            # (PA19; two spellings, one behaviour).
             raise ConfigurationError(
                 f"!scope:/!notscope: at {_node_where(node, loader)} names no dimension — write "
                 f"`!scope:debug` or `!scope:framework=torch`"
@@ -783,7 +813,7 @@ def _register_constructors() -> None:
             )
         return _stamp(Target(val), loader, node)
 
-    # ---- the tag spelling is the PREFERRED AUTHORING form (ruling 2026-08-15) ------
+    # ---- the tag spelling is the PREFERRED AUTHORING form (ruling) ------
     #
     # Tags are what a human writes, the reserved-key form is what the `hydraide`
     # preprocessor EMITS, and both are first-class INPUT (architecture record 19):
@@ -870,7 +900,7 @@ def _register_constructors() -> None:
             return
         # The first item is the CONDITION only. A key written beside `_scope_:` became
         # the marker mapping's body, which the list body then replaced — dropped with
-        # no error (review 2026-08-13 P4a). Checked on the constructed body, so a key a
+        # no error (P4a). Checked on the constructed body, so a key a
         # `<<:` merge brought in is caught too.
         if isinstance(block.contents, dict) and block.contents:
             raise ConfigurationError(
@@ -881,7 +911,7 @@ def _register_constructors() -> None:
             )
         # A NEW block per sequence: an anchored first item (`- - *cond`) is ONE object
         # PyYAML hands to every alias, so assigning its `contents` gave every list the
-        # LAST list's body (review 2026-08-13 P4b).
+        # LAST list's body (P4b).
         fresh = ScopeBlock(dims=dict(block.dims), negate=block.negate, contents=items[1:])
         yield _stamp_loc(fresh, loader, node)
 
@@ -931,7 +961,7 @@ def _load_config_file(
         _included = {}
     if path in _included:
         # The insertion-ordered dict IS the include chain — render it, not just the
-        # revisited file (review 2026-08-19 PA25: `Circular include: c1.yaml` left the
+        # revisited file (PA25: `Circular include: c1.yaml` left the
         # reader to rediscover the cycle by hand).
         chain = " -> ".join(str(p) for p in (*_included, path))
         raise CircularIncludeError(f"Circular include: {chain}")
@@ -948,7 +978,7 @@ def _load_config_file(
 
     if path.is_dir():
         # `open()` on a directory raised a raw IsADirectoryError from deep inside the
-        # loader (review 2026-08-19 PA13) — say what it is where the config can be seen.
+        # loader (PA13) — say what it is where the config can be seen.
         via = f"{including} includes {requested}: " if including is not None else ""
         raise ConfigFileNotFoundError(f"{via}{path} is a directory, not a config file")
     if not path.exists():
@@ -1002,7 +1032,7 @@ def _process_imports(data: Any) -> Any:
             if not isinstance(imports, list) or not all(isinstance(m, str) for m in imports):
                 # `import: 42` crashed with a raw TypeError, `import: [os, 42]` with an
                 # AttributeError, and `import: {os: x}` silently imported the dict's KEYS
-                # (review 2026-08-19 PA14) — the same shape refusal `include:` got for P15.
+                # (PA14) — the same shape refusal `include:` got for P15.
                 raise ConfigurationError(f"import: takes a module name or a list of names, got {imports!r}")
             accum = _IMPORT_ACCUMULATOR.get()
             for m in imports:
@@ -1065,16 +1095,15 @@ def _process_includes_recursive(
         return data
 
     # Keys are preserved AS PARSED — never ``str()``-ed. A YAML mapping may legitimately be
-    # keyed by int (a class-id -> label table) or float, and stringifying here rewrote every
-    # such table in EVERY document, silently: `class_names: {1: DJI MINI3}` reached its
-    # consumer as `{'1': ...}`, so a lookup by the int id missed and the label came back
-    # empty. The raw parse had the key right the whole time; this walk broke it, and it had
-    # done so since 2026-03-13. The dotted-key expansion downstream tolerates non-str keys.
+    # keyed by int (a class-id -> label table) or float, and stringifying here would rewrite every
+    # such table in EVERY document, silently: `class_names: {1: DJI MINI3}` would reach its
+    # consumer as `{'1': ...}`, so a lookup by the int id misses and the label comes back
+    # empty. The dotted-key expansion downstream tolerates non-str keys.
     processed_dict: Dict[Any, Any] = {
         k: _process_includes_recursive(v, current_path, _included, spliced) for k, v in data.items()
     }
 
-    if "include" in processed_dict:
+    if any(is_include_key(key) for key in processed_dict):
         processed_dict = _splice_includes(processed_dict, current_path, _included, spliced)
 
     return processed_dict
@@ -1088,17 +1117,18 @@ def _anchor_deferred_include(contents: Dict[str, Any], current_path: Path) -> No
     file the block came from: activation splices it wherever the settle runs, which for
     the two-step door every CLI uses (``load(x, until="raw")`` → ``load(raw, scopes=…)``)
     is the CALLER's working directory — not found, or a same-named file there read
-    silently (review 2026-08-22 PA1; an included file's block hit the same root,
-    review 2026-08-19 PA1). This runs while ``current_path`` IS the block's file, so an
-    entry found in the search tiers is rewritten to the path found. The file is only
-    probed (``exists``), never opened or recorded. A total miss keeps the entry as
-    written, so the settle-time lookup and its not-found message stay as they were.
+    silently (PA1; an included file's block hit the same root). This runs while
+    ``current_path`` IS the block's file, so an entry found in the search tiers is
+    rewritten to the path found. The file is only probed (``exists``), never opened or
+    recorded. A total miss keeps the entry as written, so the settle-time lookup and
+    its not-found message stay as they were.
     """
-    entries = contents.get("include")
-    if isinstance(entries, str):
-        contents["include"] = _anchor_include_entry(entries, current_path)
-    elif isinstance(entries, list):
-        contents["include"] = [_anchor_include_entry(e, current_path) for e in entries]
+    for key in [key for key in contents if is_include_key(key)]:  # each include: the block writes
+        entries = contents[key]
+        if isinstance(entries, str):
+            contents[key] = _anchor_include_entry(entries, current_path)
+        elif isinstance(entries, list):
+            contents[key] = [_anchor_include_entry(e, current_path) for e in entries]
 
 
 def _anchor_include_entry(entry: Any, current_path: Path) -> Any:
@@ -1141,7 +1171,7 @@ def _settle_scopes_and_includes(
     activation exposes a further include.
 
     A bare name among ``requested`` that no pass's blocks declare (nor an alias) is refused once the loop settles
-    (:func:`confluid.scopes.refuse_undeclared_bare_scopes`, architecture §1 amendment 2026-10-30): a name an active
+    (:func:`confluid.scopes.refuse_undeclared_bare_scopes`, architecture §1 amendment): a name an active
     block's include declares exists only in a later pass, so each pass is read before it resolves. Without a bare
     activation nothing is gathered.
     """
@@ -1163,6 +1193,40 @@ def _settle_scopes_and_includes(
     )
 
 
+def _included_documents(
+    includes: Any, current_path: Path, _included: "Dict[Path, None]", spliced: Optional[List[Path]]
+) -> List[Dict[str, Any]]:
+    """The documents one ``include:`` names, loaded in the order it lists them."""
+    if isinstance(includes, str):
+        includes = [includes]
+    if not isinstance(includes, list):
+        # Used to consume the key and splice NOTHING, so `include: {path: a.yaml}`
+        # lost a whole file in silence (P15).
+        raise ConfigurationError(f"include: takes a path or a list of paths, got {includes!r} (in {current_path})")
+
+    included: List[Dict[str, Any]] = []
+    for inc_path in includes:
+        if not isinstance(inc_path, str):
+            # Used to be skipped, so the loss was invisible among its siblings (P15).
+            raise ConfigurationError(
+                f"include: entries must be paths, got {inc_path!r} in {includes!r} (in {current_path})"
+            )
+        if not inc_path.strip():
+            raise ConfigurationError(
+                f"include: takes a non-empty path (in {current_path}) — an empty one names the working DIRECTORY"
+            )
+        try:
+            target_path = resolve_config_path(inc_path, base_dir=current_path.parent)
+        except (ConfigFileNotFoundError, ConfigurationError) as exc:
+            if not is_package_reference(inc_path):
+                raise
+            raise type(exc)(f"{current_path} includes {exc}") from None
+        included.append(_load_config_file(target_path, _included=dict(_included), including=current_path))
+        if spliced is not None:
+            spliced.append(target_path)
+    return included
+
+
 def _splice_includes(
     block: Dict[str, Any], current_path: Path, _included: "Dict[Path, None]", spliced: Optional[List[Path]] = None
 ) -> Dict[str, Any]:
@@ -1182,59 +1246,32 @@ def _splice_includes(
         lr: 0.3                 #  base last   -> base overrides what is above it
         include: base.yaml
 
-    Until 2026-08-11 the directive was popped and the WHOLE including file was
-    merged over the result, so where you wrote it made no difference at all: the
-    including file always won, and a config could not express "these are fallbacks,
-    let the shared file win" without splitting into another file. Worse, the
-    inverse also failed — an override written after the include inherited the
-    INCLUDED file's position (``deep_merge`` assigned in place), so it lost to an
-    addressed block inside the include while the same document written flat gave
-    the opposite answer.
+    Popping the directive and merging the WHOLE including file over the result
+    would make where you wrote it no difference at all: the including file would
+    always win, and a config could not express "these are fallbacks, let the shared
+    file win" without splitting into another file. Worse, the inverse would fail
+    too — an override written after the include would inherit the INCLUDED file's
+    position (``deep_merge`` assigns in place), so it would lose to an addressed
+    block inside the include while the same document written flat gives the
+    opposite answer.
 
     Implementation note: the document is cut into segments at the include's slot
     and folded left with :func:`confluid.merger.deep_merge`, so a key appearing in
     several segments still deep-merges (nested blocks combine) and lands at its
     LAST position — the ordering rule, applied to composition. The common
     ``include:``-on-line-1 spelling folds to exactly what the old code produced.
+
+    A mapping may write ``include:`` more than once (:func:`_number_repeated_includes`): each is pasted at its own
+    line, so a base included first and a file included last both take the place they were written in.
     """
-    includes = block["include"]
-    if isinstance(includes, str):
-        includes = [includes]
-    if not isinstance(includes, list):
-        # Used to consume the key and splice NOTHING, so `include: {path: a.yaml}`
-        # lost a whole file in silence (P15).
-        raise ConfigurationError(f"include: takes a path or a list of paths, got {includes!r} (in {current_path})")
-
-    included: List[Dict[str, Any]] = []
-    for inc_path in includes:
-        if not isinstance(inc_path, str):
-            # Used to be skipped, so the loss was invisible among its siblings (P15).
-            raise ConfigurationError(
-                f"include: entries must be paths, got {inc_path!r} in {includes!r} (in {current_path})"
-            )
-        if not inc_path.strip():
-            raise ConfigurationError(
-                f"include: takes a non-empty path (in {current_path}) — an empty one resolved to the "
-                f"working DIRECTORY and crashed the open (review 2026-08-19 PA13)"
-            )
-        try:
-            target_path = resolve_config_path(inc_path, base_dir=current_path.parent)
-        except (ConfigFileNotFoundError, ConfigurationError) as exc:
-            if not is_package_reference(inc_path):
-                raise
-            raise type(exc)(f"{current_path} includes {exc}") from None
-        included.append(_load_config_file(target_path, _included=dict(_included), including=current_path))
-        if spliced is not None:
-            spliced.append(target_path)
-
     segments: List[Dict[str, Any]] = []
     current: Dict[str, Any] = {}
     for key, value in block.items():
-        if key == "include":
+        if is_include_key(key):  # each include: of the mapping, the first and every repeat, at its own line
             if current:
                 segments.append(current)
                 current = {}
-            segments.extend(included)  # pasted here, in the order they were listed
+            segments.extend(_included_documents(value, current_path, _included, spliced))  # pasted here, in order
         else:
             current[key] = value
     if current:
@@ -1314,7 +1351,8 @@ def load(
     against it in pass 4 (:mod:`confluid.scopes`). ``context`` is the document
     whose keys broadcast into ``data`` when ``data`` is a fragment of it (a
     marker built by a DI framework: ``load(node, context=document)``); it
-    defaults to ``data`` itself. ``solidify=False`` builds objects but
+    defaults to ``data`` itself, and ``load(x, context=x)`` is ``load(x)``.
+    ``solidify=False`` builds objects but
     suppresses the post-flow ``solidify()`` finalize.
 
     ``return_paths=True`` returns ``(result, paths)``: ``paths`` is every file
@@ -1417,6 +1455,10 @@ def _load(
     scopes: Optional[List[str]],
     solidify: bool,
 ) -> Any:
+    if context is data:
+        # The document named as its own context is the default — ONE document. A second copy would settle
+        # apart: its scopes and includes never applied, its `${a.b}` read unscoped, its reads never reported.
+        context = None
     # ---- passes 1–3: parse, import, include --------------------------------------
     # The base path for a RELATIVE include, and for the post-scope settle below.
     base_path = Path.cwd() / "string.yaml"
@@ -1433,8 +1475,8 @@ def _load(
         # Already-parsed data ALIASES the caller's objects, and the passes below write
         # in place — scope resolution rewrote a marker's kwargs, so a RAW document
         # loaded twice answered with the FIRST call's activation and
-        # `discover_dimension_values(raw)` went empty after one load (review 2026-08-19
-        # SR3); `import:` was popped from the caller's own dict (PA26's caller half).
+        # `discover_dimension_values(raw)` went empty after one load (SR3); `import:` was
+        # popped from the caller's own dict (PA26's caller half).
         # Copy structurally: markers through a memo (a shared marker stays ONE marker),
         # every non-document leaf by identity. An explicit `context` rides the SAME
         # memo — `load(doc["car"], context=doc)` relies on the marker being the same
@@ -1486,7 +1528,7 @@ def _load(
     if context is not None and isinstance(context, dict):
         context = expand_dotted_keys(hoist_marker_placeholders(context))
     interp_context = context if context is not None else (data if isinstance(data, dict) else None)
-    resolver = Resolver(context=interp_context or {})
+    resolver = Resolver(context=interp_context or {}, report=_active_report())
     data = resolver.resolve(data)
     if context is not None:
         context = resolver.resolve(context)

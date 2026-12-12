@@ -15,8 +15,8 @@ walk into a 2½-minute eager iteration on the main thread.
 That shape — outer-Target with kwarg X → wrapper-Target without kwarg X →
 inner-Classes that ALSO take kwarg X — is the abstract case pinned here.
 
-What this module tests (2026-07 exact-scoping semantics)
-========================================================
+What this module tests (exact-scoping semantics)
+================================================
 
 Addressed keys are EXACT: a marker's own kwargs configure that marker
 only and never cascade to descendants. The old leak is fixed by design:
@@ -39,7 +39,7 @@ only and never cascade to descendants. The old leak is fixed by design:
    A kwarg set on a wrapper block (even though the wrapper doesn't
    accept it) shields the wrapper's subtree from an outer ``'**'``
    cascade the wrapper OUT-POSITIONS — a sweep written after the wrapper
-   wins instead (document order, last spec wins; user ruling 2026-08-20).
+   wins instead (document order, last spec wins; user ruling).
 """
 
 from typing import Any, List, Optional
@@ -132,7 +132,7 @@ def test_own_kwargs_do_not_cascade_through_wrapper() -> None:
 def test_glob_restores_the_old_cascade_deliberately() -> None:
     """``'**': {ops: …}`` on the outer marker (the ``outer.**.ops`` dotted
     form) applies to the outer node itself (zero levels) AND floats to every
-    accepting descendant — the pre-2026-07 cascade, now explicit."""
+    accepting descendant — the cascade, opted into explicitly."""
     config = _inst(
         "_Outer",
         source=_inst("_Wrapper", children=[_inst("_Outer"), _inst("_Outer")]),
@@ -151,10 +151,9 @@ def test_inner_overrides_beat_an_EARLIER_glob_cascade() -> None:
     written BEFORE it — document order, last spec wins; its sibling, which pins nothing,
     still receives the glob value.
 
-    Until 2026-08-17 the inner marker won whatever the order, because a marker nested in a
-    LIST had no slot in the parent view and its own kwargs were appended after every key
-    (F10); it now sits at the list's slot, so the contest is decided by position like any
-    other. The rider therefore goes FIRST here, and the con case follows.
+    A marker nested in a LIST sits at the list's slot in the parent view (F10), so the
+    contest is decided by position like any other. The rider therefore goes FIRST here,
+    and the con case follows.
     """
     config = _inst(
         "_Outer",
@@ -193,7 +192,7 @@ def test_a_LATER_glob_cascade_beats_an_inner_own_value() -> None:
 def test_override_at_wrapper_shields_inner_classes() -> None:
     """A kwarg set on a ``@configurable`` wrapper block shields that
     wrapper's same-class descendants from an ancestor-level ``'**'``
-    cascade the wrapper OUT-POSITIONS (user ruling 2026-08-20, BC12:
+    cascade the wrapper OUT-POSITIONS (user ruling, BC12:
     document order, last spec wins — a sweep written AFTER the wrapper
     beats the shield; that half is pinned in
     ``test_a_shield_only_beats_the_sweeps_it_out_positions``).
@@ -222,7 +221,7 @@ def test_override_at_wrapper_shields_inner_classes() -> None:
 
 
 def test_a_shield_only_beats_the_sweeps_it_out_positions() -> None:
-    """BC12 (review 2026-08-19; user ruling 2026-08-20 — document order, last spec
+    """BC12 (user ruling — document order, last spec
     wins, no shield exemption): a wrapper kwarg the wrapper does not accept
     shields its subtree from sweeps written ABOVE it; a bare key or rider
     written BELOW it wins, in both spellings alike."""

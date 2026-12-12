@@ -1,0 +1,572 @@
+{
+  "pairs": {
+    "confluid/src/bin/hydraide.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.cli": {
+          "code": "f655a127402d9cf3",
+          "file": "confluid/cli.py",
+          "surface": {
+            "confluid.cli:check": "@hydraide.command() @_config_argument @_scope_option (config: Path, scope: Tuple[str, ...]) -> None",
+            "confluid.cli:completion": "@hydraide.command() @click.argument('shell', type=click.Choice(['bash', 'zsh', 'fish'])) (shell: str) -> None",
+            "confluid.cli:emit": "@hydraide.command() @_config_argument @_scope_option @click.option('--output', '-o', type=click.Path(dir_okay=False), help='Write the document here instead of stdout.') (config: Path, scope: Tuple[str, ...], output: Optional[str]) -> None",
+            "confluid.cli:hydraide": "@click.group(name=_PROG) () -> None",
+            "confluid.cli:main": "() -> None"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/bin/hydraide.rs": "347fae7ab3d60be4"
+      }
+    },
+    "confluid/src/broadcast.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.broadcast": {
+          "code": "d20103c07954b94a",
+          "file": "confluid/broadcast.py",
+          "surface": {
+            "confluid.broadcast:accepts_any_key": "(target: Any) -> bool",
+            "confluid.broadcast:accepts_broadcast": "(target: Any, key: str) -> bool",
+            "confluid.broadcast:accepts_key": "(target: Any, key: str) -> bool",
+            "confluid.broadcast:clear_pass_caches": "() -> None",
+            "confluid.broadcast:declares_key": "(target: Any, key: str) -> bool",
+            "confluid.broadcast:dict_at_slot_kind": "(existing: Any) -> Literal['marker', 'configurable', 'assign', 'opaque']",
+            "confluid.broadcast:holds_marker": "(container: Any, marker: Any) -> bool",
+            "confluid.broadcast:merge_bare_pool_into_kwargs": "(marker_kwargs: Dict[str, Any], pool: Dict[str, Any], target: Any, *, protected: FrozenSet[str]=frozenset(), on_applied: Optional[Callable[[str], None]]=None, origin: str='nested-class') -> None",
+            "confluid.broadcast:refresh_log_gates": "() -> None",
+            "confluid.broadcast:refuse_if_undeclared": "(target: Any, key: str, node: Any=None) -> None",
+            "confluid.broadcast:refuse_if_variadic_name": "(target: Any, key: str, node: Any=None) -> None",
+            "confluid.broadcast:register_pass_cache": "(cache: _ClearableT) -> _ClearableT",
+            "confluid.broadcast:trace_enabled": "(local_logger: Any=None) -> bool",
+            "confluid.broadcast:tune_marker": "(existing: Fluid, mapping: Dict[str, Any]) -> Fluid"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/broadcast.rs": "f5adb7330f523102"
+      }
+    },
+    "confluid/src/configurator.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.configurator": {
+          "code": "24226e3af10ab5c8",
+          "file": "confluid/configurator.py",
+          "surface": {
+            "confluid.configurator:configure": "(*instances: Any, config: Any, context: Optional[Dict[str, Any]]=None, scopes: Optional[List[str]]=None, **named: Any) -> ConfigurationReport",
+            "confluid.configurator:configure_from_file": "(*instances: Any, path: Union[str, Path], context: Optional[Dict[str, Any]]=None, scopes: Optional[List[str]]=None, **named: Any) -> ConfigurationReport"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/configurator.rs": "95ef355c813f2a8f"
+      }
+    },
+    "confluid/src/dumper.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.dumper": {
+          "code": "cd93fbdee83c1f02",
+          "file": "confluid/dumper.py",
+          "surface": {
+            "confluid.dumper:CompactDumper": "class CompactDumper(yaml.SafeDumper)",
+            "confluid.dumper:dump": "(obj: Any, *, anchor_names: Optional[Dict[int, str]]=None, qualified: bool=False, defaults: bool=False) -> str",
+            "confluid.dumper:dump_key": "(obj: Any, *, qualified: bool=False) -> Tuple[Any, ...]",
+            "confluid.dumper:dumpable_kwargs": "(data: Any) -> Dict[str, Any]",
+            "confluid.dumper:is_dumpable_object": "(value: Any) -> bool",
+            "confluid.dumper:register_dump_spelling": "(cls: type, spell: Callable[[Any], Any]) -> None",
+            "confluid.dumper:to_markers": "(value: Any, memo: Optional[Dict[int, Any]]=None) -> Any"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/dumper.rs": "a10771a6a6e7586b"
+      }
+    },
+    "confluid/src/engine.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.engine": {
+          "code": "28fb533f2dced4b4",
+          "file": "confluid/engine.py",
+          "surface": {
+            "confluid.engine:cast": "(obj: Any, cls: Type[T], **runtime_kwargs: Any) -> T",
+            "confluid.engine:collapse_escapes": "(node: Any) -> None",
+            "confluid.engine:flow": "(obj: Any, *runtime_args: Any, solidify: bool=True, **runtime_kwargs: Any) -> Any",
+            "confluid.engine:get_configurable_attrs": "(obj: Any) -> frozenset[str]",
+            "confluid.engine:instantiate": "(data: Any) -> Any",
+            "confluid.engine:materialize": "(data: Any, context: Optional[Dict[str, Any]]=None, solidify: bool=True) -> Any",
+            "confluid.engine:settle": "(data: Any, *, context: Optional[Dict[str, Any]]=None) -> Any"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/engine.rs": "04c558ddb5c76961"
+      }
+    },
+    "confluid/src/env.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.env": {
+          "code": "c66794917a8f24d3",
+          "file": "confluid/env.py",
+          "surface": {
+            "confluid.env:load_workspace_env": "(start: Path | None=None, *, require: tuple[str, ...]=('DATA_ROOT',), require_paths: tuple[str, ...]=('DATA_ROOT',), override: bool=False) -> dict[str, str]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/env.rs": "049e8ca513417252"
+      }
+    },
+    "confluid/src/error.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.exceptions": {
+          "code": "0e92fecf2adac34f",
+          "file": "confluid/exceptions.py",
+          "surface": {
+            "confluid.exceptions:AmbiguousClassError": "class AmbiguousClassError(ConfigurationError)",
+            "confluid.exceptions:CircularIncludeError": "class CircularIncludeError(ConfigurationError)",
+            "confluid.exceptions:ConfigFileNotFoundError": "class ConfigFileNotFoundError(ConfluidError, FileNotFoundError)",
+            "confluid.exceptions:ConfigurableDefinitionError": "class ConfigurableDefinitionError(ConfigurationError)",
+            "confluid.exceptions:ConfigurationError": "class ConfigurationError(ConfluidError, ValueError)",
+            "confluid.exceptions:ConfluidError": "class ConfluidError(Exception)",
+            "confluid.exceptions:ConstructionError": "class ConstructionError(ConfluidError, RuntimeError)",
+            "confluid.exceptions:IntrospectionError": "class IntrospectionError(ConfluidError, TypeError)",
+            "confluid.exceptions:PythonDumpError": "class PythonDumpError(ConfluidError, ValueError)",
+            "confluid.exceptions:ReferenceResolutionError": "class ReferenceResolutionError(ConfigurationError)",
+            "confluid.exceptions:ScopeError": "class ScopeError(ConfigurationError)",
+            "confluid.exceptions:SourceChangedError": "class SourceChangedError(ConfluidError, RuntimeError)",
+            "confluid.exceptions:UnknownClassError": "class UnknownClassError(ConfigurationError)",
+            "confluid.exceptions:ValidationModeError": "class ValidationModeError(ConfigurationError)",
+            "confluid.exceptions:WorkspaceEnvError": "class WorkspaceEnvError(ConfluidError, RuntimeError)"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/error.rs": "5f262203c312b60b"
+      }
+    },
+    "confluid/src/fluid.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.fluid": {
+          "code": "cfead7c9f13abe6b",
+          "file": "confluid/fluid.py",
+          "surface": {
+            "confluid.fluid:Fluid": "class Fluid",
+            "confluid.fluid:Fluid.__confluid_configurable__": "= True",
+            "confluid.fluid:Fluid.__init__": "(self, target: Any, **kwargs: Any) -> None",
+            "confluid.fluid:Fluid.__repr__": "(self) -> str",
+            "confluid.fluid:PartialClass": "class PartialClass(Target, Generic[T])",
+            "confluid.fluid:PartialClass.__init__": "(self, target: Union[Callable[..., Any], str], **kwargs: Any) -> None",
+            "confluid.fluid:PartialClass.partial": ": bool = True",
+            "confluid.fluid:Reference": "class Reference(Fluid)",
+            "confluid.fluid:Reference.__init__": "(self, path: str, **kwargs: Any) -> None",
+            "confluid.fluid:ScopeBlock": "class ScopeBlock",
+            "confluid.fluid:ScopeBlock.__confluid_configurable__": "= False",
+            "confluid.fluid:ScopeBlock.__init__": "(self, dims: Dict[str, Optional[str]], negate: bool, contents: Any) -> None",
+            "confluid.fluid:ScopeBlock.__repr__": "(self) -> str",
+            "confluid.fluid:Target": "class Target(Fluid)",
+            "confluid.fluid:Target.__init__": "(self, target: Union[Callable[..., Any], str], **kwargs: Any) -> None",
+            "confluid.fluid:Target.partial": ": bool = False",
+            "confluid.fluid:addressed_keys_of": "(obj: Any) -> Optional[FrozenSet[str]]",
+            "confluid.fluid:dotted_positions_of": "(obj: Any) -> Dict[str, FrozenSet[str]]",
+            "confluid.fluid:format_yaml_loc": "(obj: Any) -> str",
+            "confluid.fluid:is_order_resolved": "(obj: Any) -> bool",
+            "confluid.fluid:late_bare_keys_of": "(obj: Any) -> Dict[str, FrozenSet[str]]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/fluid.rs": "f2318a69fbe89d2a"
+      }
+    },
+    "confluid/src/hydraide.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.hydraide": {
+          "code": "184de02e260bf2a6",
+          "file": "confluid/hydraide.py",
+          "surface": {
+            "confluid.hydraide:check": "(path: Union[str, Path], *, scopes: Optional[List[str]]=None) -> Optional[str]",
+            "confluid.hydraide:emit": "(source: Union[str, Path], *, scopes: Optional[List[str]]=None) -> str"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/hydraide.rs": "ee4e7dfb0725fff4"
+      }
+    },
+    "confluid/src/keys.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.keys": {
+          "code": "b8cc01fe491b6a1c",
+          "file": "confluid/keys.py",
+          "surface": {
+            "confluid.keys:is_include_key": "(key: object) -> bool"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/keys.rs": "bbb5a7a49e38ea6b"
+      }
+    },
+    "confluid/src/lib.rs": {
+      "commit": "7b265b71b00c3971ae3647a5c19723ae53be1e14",
+      "python": {
+        "confluid": {
+          "code": "f778c17cf74bf787",
+          "file": "confluid/__init__.py",
+          "surface": {
+            "confluid:__getattr__": "(name: str) -> Any"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/lib.rs": "64b26a4e8fab27ee"
+      }
+    },
+    "confluid/src/loader.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.loader": {
+          "code": "94901ca8503be837",
+          "file": "confluid/loader.py",
+          "surface": {
+            "confluid.loader:ConfluidLoader": "class ConfluidLoader(yaml.SafeLoader)",
+            "confluid.loader:get_app_name": "() -> Optional[str]",
+            "confluid.loader:load": "(data: Any, *, until: Stage='objects', context: Optional[Dict[str, Any]]=None, scopes: Optional[List[str]]=None, solidify: bool=True, return_paths: bool=False, texts: Optional[HeldTexts]=None) -> Any",
+            "confluid.loader:resolve_config_path": "(path: Union[str, Path], *, base_dir: Optional[Path]=None) -> Path",
+            "confluid.loader:set_app_name": "(name: Optional[str]) -> None"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/loader.rs": "48c255630ae6bccb"
+      }
+    },
+    "confluid/src/merger.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.merger": {
+          "code": "6002a23cbdcd1486",
+          "file": "confluid/merger.py",
+          "surface": {
+            "confluid.merger:deep_merge": "(base: Dict[str, Any], overlay: Dict[str, Any]) -> Dict[str, Any]",
+            "confluid.merger:document_copy": "(value: Any, _memo: 'Optional[Dict[int, Any]]'=None) -> Any",
+            "confluid.merger:expand_dotted_keys": "(data: Dict[str, Any]) -> Dict[str, Any]",
+            "confluid.merger:expand_dotted_mapping": "(mapping: Dict[str, Any], *, copy_value: Callable[[Any], Any], merge_leaf: Callable[[Dict[str, Any], Dict[str, Any]], Dict[str, Any]], descend: Callable[[Dict[str, Any], str, Dict[str, Any]], Dict[str, Any]], stamp_positions: bool=False) -> Dict[str, Any]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/merger.rs": "ff6f21d59578d34a"
+      }
+    },
+    "confluid/src/notes.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.notes": {
+          "code": "7ee1a6b0535463e8",
+          "file": "confluid/notes.py",
+          "surface": {
+            "confluid.notes:DocumentNotes": "@dataclass(frozen=True) class DocumentNotes",
+            "confluid.notes:DocumentNotes.keys": ": Tuple[KeyNote, ...] = ()",
+            "confluid.notes:DocumentNotes.scopes": ": Tuple[ScopeNote, ...] = ()",
+            "confluid.notes:KeyNote": "@dataclass(frozen=True) class KeyNote",
+            "confluid.notes:KeyNote.children": ": Tuple['KeyNote', ...] = ()",
+            "confluid.notes:KeyNote.comment": ": str",
+            "confluid.notes:KeyNote.feeds": ": Tuple[Tuple[str, str], ...] = ()",
+            "confluid.notes:KeyNote.line": ": int",
+            "confluid.notes:KeyNote.name": ": str",
+            "confluid.notes:ScopeNote": "@dataclass(frozen=True) class ScopeNote",
+            "confluid.notes:ScopeNote.activation": ": str",
+            "confluid.notes:ScopeNote.comment": ": str",
+            "confluid.notes:ScopeNote.line": ": int",
+            "confluid.notes:ScopeNote.negated": ": bool",
+            "confluid.notes:SourceParam": "@dataclass(frozen=True) class SourceParam",
+            "confluid.notes:SourceParam.annotation": ": str = ''",
+            "confluid.notes:SourceParam.default": ": Optional[str] = None",
+            "confluid.notes:SourceParam.name": ": str",
+            "confluid.notes:SourceParam.switch": ": bool = False",
+            "confluid.notes:document_notes": "(path: Union[str, Path]) -> DocumentNotes",
+            "confluid.notes:source_param_docs": "(target: str) -> Dict[str, str]",
+            "confluid.notes:source_params": "(target: str) -> Tuple[SourceParam, ...]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/notes.rs": "3cf112901f0bfb1d"
+      }
+    },
+    "confluid/src/packages.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.packages": {
+          "code": "095e6ee070592a0a",
+          "file": "confluid/packages.py",
+          "surface": {
+            "confluid.packages:canonical_name": "(name: str) -> str",
+            "confluid.packages:is_package_reference": "(value: object) -> bool",
+            "confluid.packages:resolve_package_reference": "(reference: str) -> Path"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/packages.rs": "7a421be2d3f9949d"
+      }
+    },
+    "confluid/src/registry.rs": {
+      "commit": "7b265b71b00c3971ae3647a5c19723ae53be1e14",
+      "python": {
+        "confluid.registry": {
+          "code": "afd21ce2c667e954",
+          "file": "confluid/registry.py",
+          "surface": {
+            "confluid.registry:ConfluidRegistry": "class ConfluidRegistry",
+            "confluid.registry:ConfluidRegistry.__init__": "(self) -> None",
+            "confluid.registry:ConfluidRegistry.clear": "(self) -> None",
+            "confluid.registry:ConfluidRegistry.get_class": "(self, name: Union[str, Callable[..., Any]], *, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None) -> Optional[Callable[..., Any]]",
+            "confluid.registry:ConfluidRegistry.is_configurable": "(self, obj: Any) -> bool",
+            "confluid.registry:ConfluidRegistry.key_for": "(self, cls: Any) -> Optional[str]",
+            "confluid.registry:ConfluidRegistry.list_categories": "(self) -> Set[str]",
+            "confluid.registry:ConfluidRegistry.list_classes": "(self, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None) -> Set[str]",
+            "confluid.registry:ConfluidRegistry.list_frameworks": "(self) -> Set[str]",
+            "confluid.registry:ConfluidRegistry.list_groups": "(self) -> Set[str]",
+            "confluid.registry:ConfluidRegistry.list_roles": "(self) -> Set[str]",
+            "confluid.registry:ConfluidRegistry.list_tasks": "(self) -> Set[str]",
+            "confluid.registry:ConfluidRegistry.register_class": "(self, cls: Callable[..., Any], name: Optional[str]=None, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None, lazy: bool=False, random: bool=False, constant: bool=False, eager: bool=False, strict_typing: bool=False, display_name: Optional[str]=None, no_broadcast: bool=False, broadcast_declared: bool=False, no_capture: bool=False, strict_attrs: bool=False, broadcast_attrs: Optional[Sequence[str]]=None) -> Callable[..., Any]",
+            "confluid.registry:Marks": "@dataclass(frozen=True) class Marks",
+            "confluid.registry:Marks.broadcast_attrs": ": Optional[Tuple[str, ...]]",
+            "confluid.registry:Marks.broadcast_declared": ": bool",
+            "confluid.registry:Marks.category": ": Optional[str]",
+            "confluid.registry:Marks.configurable": ": bool",
+            "confluid.registry:Marks.constant": ": bool",
+            "confluid.registry:Marks.display_name": ": Optional[str]",
+            "confluid.registry:Marks.eager": ": bool",
+            "confluid.registry:Marks.framework": ": Optional[str]",
+            "confluid.registry:Marks.group": ": Optional[str]",
+            "confluid.registry:Marks.lazy": ": bool",
+            "confluid.registry:Marks.name": ": Optional[str]",
+            "confluid.registry:Marks.no_broadcast": ": bool",
+            "confluid.registry:Marks.no_capture": ": bool",
+            "confluid.registry:Marks.random": ": bool",
+            "confluid.registry:Marks.role": ": Optional[str]",
+            "confluid.registry:Marks.strict_attrs": ": bool",
+            "confluid.registry:Marks.strict_typing": ": bool",
+            "confluid.registry:Marks.task": ": Optional[str]",
+            "confluid.registry:get_registry": "() -> ConfluidRegistry",
+            "confluid.registry:load_configurables": "(group: str='confluid.configurables') -> Dict[str, Any]",
+            "confluid.registry:marks": "(target: Any) -> Marks",
+            "confluid.registry:parse_target_spec": "(spec: str) -> Tuple[str, Dict[str, str]]",
+            "confluid.registry:qualname": "(cls: Callable[..., Any]) -> str",
+            "confluid.registry:resolve_class": "(name: Union[str, type], *, strict: bool=False, context: Optional[Dict[str, Any]]=None, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None) -> Optional[Callable[..., Any]]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/registry.rs": "d46fe222883dace0"
+      }
+    },
+    "confluid/src/report.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.report": {
+          "code": "1b80fd26f2e72548",
+          "file": "confluid/report.py",
+          "surface": {
+            "confluid.report:AppliedKey": "@dataclass(frozen=True) class AppliedKey",
+            "confluid.report:AppliedKey.contest": ": Tuple[Candidate, ...] = ()",
+            "confluid.report:AppliedKey.key": ": str",
+            "confluid.report:AppliedKey.note": ": Optional[str] = None",
+            "confluid.report:AppliedKey.origin": ": str",
+            "confluid.report:AppliedKey.target": ": str",
+            "confluid.report:Candidate": "@dataclass(frozen=True) class Candidate",
+            "confluid.report:Candidate.origin": ": str",
+            "confluid.report:Candidate.pos": ": int",
+            "confluid.report:Candidate.value": ": str",
+            "confluid.report:ConfigurationReport": "class ConfigurationReport",
+            "confluid.report:ConfigurationReport.__init__": "(self) -> None",
+            "confluid.report:ConfigurationReport.__repr__": "(self) -> str",
+            "confluid.report:ConfigurationReport.add_config_keys": "(self, keys: Iterable[str]) -> None",
+            "confluid.report:ConfigurationReport.explain": "(self, key: str, target: Optional[str]=None) -> str",
+            "confluid.report:ConfigurationReport.log_unused": "(self) -> None",
+            "confluid.report:ConfigurationReport.mark_used": "(self, key: str) -> None",
+            "confluid.report:ConfigurationReport.record_applied": "(self, key: str, target: str, origin: str, note: Optional[str]=None, candidates: Sequence[Tuple[str, Any, int]]=()) -> None",
+            "confluid.report:ConfigurationReport.record_failed": "(self, key: str, target: str, reason: str, detail: Optional[str]=None) -> None",
+            "confluid.report:ConfigurationReport.summary": "(self) -> str",
+            "confluid.report:ConfigurationReport.unused": "@property (self) -> List[str]",
+            "confluid.report:FailedKey": "@dataclass(frozen=True) class FailedKey",
+            "confluid.report:FailedKey.detail": ": Optional[str] = None",
+            "confluid.report:FailedKey.key": ": str",
+            "confluid.report:FailedKey.reason": ": str",
+            "confluid.report:FailedKey.target": ": str"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/report.rs": "684cd77db1ba8a2c"
+      }
+    },
+    "confluid/src/resolver.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.resolver": {
+          "code": "aaae87a71272374d",
+          "file": "confluid/resolver.py",
+          "surface": {
+            "confluid.resolver:Resolver": "class Resolver",
+            "confluid.resolver:Resolver.__init__": "(self, context: Optional[Dict[str, Any]]=None, report: Optional[ConfigurationReport]=None) -> None",
+            "confluid.resolver:Resolver.resolve": "(self, value: Any, local_context: Optional[Dict[str, Any]]=None) -> Any",
+            "confluid.resolver:fold_reference_kwargs": "(document: Dict[str, Any]) -> None",
+            "confluid.resolver:hoist_marker_placeholders": "(value: Any) -> Any",
+            "confluid.resolver:parse_value": "(value: str) -> Any",
+            "confluid.resolver:refuse_attribute_reference": "(target: str, context: Optional[Dict[str, Any]], where: str='') -> None",
+            "confluid.resolver:resolve_reference_path": "(target: str, context: Optional[Dict[str, Any]]) -> Any"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/resolver.rs": "783b391060923a53"
+      }
+    },
+    "confluid/src/schema.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.llm_schema": {
+          "code": "4853fa7efc39c369",
+          "file": "confluid/llm_schema.py",
+          "surface": {
+            "confluid.llm_schema:sanitize_schema": "(schema: Any) -> Any"
+          }
+        },
+        "confluid.schema": {
+          "code": "ec2b028563b8102e",
+          "file": "confluid/schema.py",
+          "surface": {
+            "confluid.schema:InputSpec": "class InputSpec(TypedDict)",
+            "confluid.schema:InputSpec.name": ": str",
+            "confluid.schema:InputSpec.nullable": ": bool",
+            "confluid.schema:InputSpec.required": ": bool",
+            "confluid.schema:InputSpec.type": ": str",
+            "confluid.schema:OutputSpec": "class OutputSpec(TypedDict)",
+            "confluid.schema:OutputSpec.description": ": str",
+            "confluid.schema:OutputSpec.name": ": str",
+            "confluid.schema:OutputSpec.type": ": str",
+            "confluid.schema:get_hierarchy": "(target: Any) -> Dict[str, Any]",
+            "confluid.schema:get_hierarchy_from_instance": "(root: Any) -> Dict[str, Tuple[str, Any, str]]",
+            "confluid.schema:input_specs": "(cls: Any) -> List[InputSpec]",
+            "confluid.schema:output_specs": "(cls: type) -> List[OutputSpec]",
+            "confluid.schema:parse_param_docs": "(obj: Any) -> Dict[str, str]",
+            "confluid.schema:shortest_unique_paths": "(all_paths: List[str]) -> Dict[str, str]",
+            "confluid.schema:type_label": "(annotation: Any) -> str"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/schema.rs": "eab8bee46209d43a"
+      }
+    },
+    "confluid/src/scopes.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.scopes": {
+          "code": "38bcb65de03cb16d",
+          "file": "confluid/scopes.py",
+          "surface": {
+            "confluid.scopes:DeclaredScopes": "@dataclass class DeclaredScopes",
+            "confluid.scopes:DeclaredScopes.add": "(self, config: Any) -> None",
+            "confluid.scopes:DeclaredScopes.files": ": List[str] = field(default_factory=list)",
+            "confluid.scopes:DeclaredScopes.listed": ": Set[str] = field(default_factory=set)",
+            "confluid.scopes:DeclaredScopes.names": ": Set[str] = field(default_factory=set)",
+            "confluid.scopes:default_scopes": "(config: Any) -> Dict[str, str]",
+            "confluid.scopes:discover_boolean_scopes": "(config: Any) -> Set[str]",
+            "confluid.scopes:discover_dimension_values": "(config: Any) -> Dict[str, Set[str]]",
+            "confluid.scopes:discover_dimensions": "(config: Any) -> Set[str]",
+            "confluid.scopes:normalize_active": "(scopes: List[str], aliases: Optional[Dict[str, Any]]=None, defaults: Optional[Dict[str, str]]=None) -> Dict[str, Optional[str]]",
+            "confluid.scopes:parse_default_scopes": "(value: Any, where: str='') -> Dict[str, str]",
+            "confluid.scopes:parse_scope_arg": "(arg: str) -> Tuple[str, Optional[str]]",
+            "confluid.scopes:refuse_undeclared_bare_scopes": "(requested: List[str], declared: DeclaredScopes, aliases: Optional[Dict[str, Any]], source: Optional[str]) -> None",
+            "confluid.scopes:resolve_scopes": "(config: Any, active: Dict[str, Optional[str]]) -> Any"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/scopes.rs": "e1e814d4f45ca3fc"
+      }
+    },
+    "confluid/src/state.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.state": {
+          "code": "651a45472ba1415f",
+          "file": "confluid/state.py",
+          "surface": {
+            "confluid.state:active_context": "@contextmanager (context: Optional[Dict[str, Any]]) -> Iterator[None]",
+            "confluid.state:collect_report": "@contextmanager (report: Optional[ConfigurationReport]=None) -> Iterator[ConfigurationReport]",
+            "confluid.state:get_active_context": "() -> Optional[Dict[str, Any]]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/state.rs": "bbc408cf36be41c6"
+      }
+    },
+    "confluid/src/traits.rs, confluid-macros/src/lib.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.decorators": {
+          "code": "3ec161ed3fb2b27e",
+          "file": "confluid/decorators.py",
+          "surface": {
+            "confluid.decorators:configurable": "(cls: Optional[C]=None, *, name: Optional[str]=None, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None, lazy: bool=False, validate: bool=True, random: bool=False, constant: bool=False, eager: bool=False, broadcast: Broadcast=True, capture: bool=True, broadcast_attrs: Optional[Sequence[str]]=None, strict_typing: bool=False, strict_attrs: bool=False, display_name: Optional[str]=None) -> Union[C, Callable[[C], C]]",
+            "confluid.decorators:output": "(func: T) -> T",
+            "confluid.decorators:register": "(cls: C, *, name: Optional[str]=None, category: Optional[str]=None, group: Optional[str]=None, task: Optional[str]=None, role: Optional[str]=None, framework: Optional[str]=None, lazy: bool=False, eager: bool=False, capture: bool=True, broadcast: Broadcast=True, broadcast_attrs: Optional[Sequence[str]]=None, strict_attrs: bool=False) -> C"
+          }
+        },
+        "confluid.partial": {
+          "code": "df40ad5982864ef9",
+          "file": "confluid/partial.py",
+          "surface": {
+            "confluid.partial:body_slot_partial_names": "(cls: Any) -> Set[str]",
+            "confluid.partial:is_partial_annotation": "(annotation: Any) -> bool",
+            "confluid.partial:partial_param_names": "(cls: Any) -> Set[str]"
+          }
+        }
+      },
+      "rust": {
+        "confluid-macros/src/lib.rs": "969edc08b761d387",
+        "confluid/src/traits.rs": "222dbfff42612d63"
+      }
+    },
+    "confluid/src/validation.rs": {
+      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "python": {
+        "confluid.validation": {
+          "code": "afd71c53b50f4c10",
+          "file": "confluid/validation.py",
+          "surface": {
+            "confluid.validation:ValidationPolicy": "@dataclass(frozen=True) class ValidationPolicy",
+            "confluid.validation:ValidationPolicy.init": ": ValidationMode = 'strict'",
+            "confluid.validation:ValidationPolicy.tool": ": ValidationMode = 'strict'",
+            "confluid.validation:ValidationPolicy.yaml": ": ValidationMode = 'strict'",
+            "confluid.validation:get_policy": "() -> ValidationPolicy",
+            "confluid.validation:override_init_mode": "@contextmanager (mode: ValidationMode) -> Iterator[None]",
+            "confluid.validation:reset_policy": "() -> None",
+            "confluid.validation:set_policy": "(*, init: Optional[ValidationMode]=None, yaml: Optional[ValidationMode]=None, tool: Optional[ValidationMode]=None) -> ValidationPolicy",
+            "confluid.validation:validate_kwargs": "(cls: Callable[..., Any], kwargs: Dict[str, Any], mode: ValidationMode) -> Dict[str, Any]",
+            "confluid.validation:validate_model": "(model: BaseModel, mode: ValidationMode) -> None",
+            "confluid.validation:validate_setattr": "(cls: type, name: str, value: Any, mode: ValidationMode) -> Tuple[Any, Optional[str]]"
+          }
+        }
+      },
+      "rust": {
+        "confluid/src/validation.rs": "f3fae1c4ad5c2c05"
+      }
+    }
+  }
+}

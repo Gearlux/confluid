@@ -7,9 +7,9 @@ Two things live here, and both exist exactly once:
   candidates — is tokenized by ``_parse_path_segments`` and walked by
   ``_walk_path_segments``. The walker is STRUCTURAL — dict keys / list
   indices only, which is what keeps ``${train.split}`` from ever grabbing
-  ``str.split``. It used to carry a second, *object* policy (``getattr`` once
-  the walk left structured data — the ``!ref:split.train`` attribute reference);
-  that was removed 2026-08 (architecture record 19, phase 2): the FIRST segment
+  ``str.split``. It carries no second, *object* policy (``getattr`` once
+  the walk left structured data — the ``!ref:split.train`` attribute reference;
+  architecture record 19, phase 2): the FIRST segment
   of a reference decides — a document key walks structure only, anything else is
   an import path (:func:`resolve_reference_path`). Extend the shared walker;
   never add another grammar, and never re-add a policy.
@@ -35,6 +35,7 @@ from loggair import get_logger
 
 from confluid.exceptions import ConfigurationError
 from confluid.keys import NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, SCOPE_KEY, TARGET_KEY
+from confluid.report import ConfigurationReport
 
 logger = get_logger("confluid.resolver")
 
@@ -139,7 +140,7 @@ _BARE_ENV_RE = re.compile(r"\$([A-Za-z_][A-Za-z0-9_]*)")
 _ENV_RESOLVERS: FrozenSet[str] = frozenset({"env", "oc.env"})
 #: ``clone`` stays in the set ONLY so ``${clone:x}`` still routes to the marker resolver,
 #: where it is REFUSED with a message — otherwise it would fall through to ordinary
-#: placeholder resolution and survive as a literal string (removed 2026-08-15).
+#: placeholder resolution and survive as a literal string.
 _MARKER_RESOLVERS: FrozenSet[str] = frozenset({"ref", "clone"})
 
 # The ONE ``Target(...)`` call grammar — a target name (dotted paths and the
@@ -273,7 +274,7 @@ def _parse_path_segments(path: str) -> Optional[List[_PathSegment]]:
 
 #: The walker's MISS sentinel: ``None`` is a legal FOUND value (`cfg: {x: null}`), and
 #: conflating the two refused a dotted ref to a null as an "attribute reference" while
-#: `${a.b}` to the same null stayed a literal (review 2026-08-19 SR6).
+#: `${a.b}` to the same null stayed a literal (SR6).
 PATH_MISS: Any = object()
 
 
@@ -316,7 +317,7 @@ def _walk_path_segments(
                 # An int-keyed table (`class_names: {1: DJI}`) is addressable, exactly
                 # as the `idxref` branch below always allowed — the literal-int branch
                 # returned MISS for every dict, so `${class_names.1}` stayed a literal
-                # and `!ref:class_names[1]` was refused (review 2026-08-19 SR7). The int
+                # and `!ref:class_names[1]` was refused (SR7). The int
                 # key first, the digit-string key as the fallback.
                 if val in current:
                     current = current[val]
@@ -423,7 +424,7 @@ def refuse_attribute_reference(target: str, context: Optional[Dict[str, Any]], w
     if call is not None:
         raise ConfigurationError(
             f"!ref:{target}{where} calls the METHOD `{call.group('name')}` of the object built at "
-            f"`{call.group('base')}` — method-call references were removed (2026-08, architecture record 19). "
+            f"`{call.group('base')}` — method-call references are refused (architecture record 19). "
             "Compute the value on the consumer side, or expose it as a constructor parameter of the class "
             f"that needs it and reference the whole object (`!ref:{_first_segment(target)}`)."
         )
@@ -436,7 +437,7 @@ def refuse_attribute_reference(target: str, context: Optional[Dict[str, Any]], w
     attr = target.rsplit(".", 1)[-1] if "." in target else target
     raise ConfigurationError(
         f"!ref:{target}{where} reads the ATTRIBUTE `{attr}` of the object built at `{first}` — attribute "
-        "references were removed (2026-08, architecture record 19). Read the attribute on the consumer side: "
+        "references are refused (architecture record 19). Read the attribute on the consumer side: "
         f"give `{first}`'s class a selector parameter and reference the whole object (`!ref:{first}`), or "
         "write the marker again with the selector set."
     )
@@ -516,7 +517,7 @@ def fold_reference_kwargs(document: Dict[str, Any]) -> None:
     A reference shares ONE object, so kwargs written on it — ``{_ref_: proto, k: 5}``,
     ``!ref:proto`` with a body, or a dotted path that walks through a reference
     (``a.optimizer.lr: 9.0`` where ``a.optimizer`` is ``!ref:shared``) — tune that one
-    object (user ruling 2026-08-19; review 2026-08-19 PA10 / BC8 / SR9 — every spelling
+    object (user ruling; PA10 / BC8 / SR9 — every spelling
     used to vanish with an empty report). They are folded HERE, before pass 7, into the
     referent's own kwargs — the same thing ``proto.k: 5`` does — so they compete at the
     referent's position like any own kwarg, and there is no second precedence rule:
@@ -590,8 +591,10 @@ def fold_reference_kwargs(document: Dict[str, Any]) -> None:
 class Resolver:
     """Resolves references (!ref), environment variables (${ENV} / bare $VAR), and deep keys."""
 
-    def __init__(self, context: Optional[Dict[str, Any]] = None) -> None:
+    def __init__(self, context: Optional[Dict[str, Any]] = None, report: Optional[ConfigurationReport] = None) -> None:
         self.context = context or {}
+        # The report pass 6 counts reads into: a top-level key a ``${a.b}`` placeholder read is used.
+        self.report = report
         self._kwargs_seen: Set[int] = set()
         self._resolving: Set[int] = set()
 
@@ -912,14 +915,14 @@ class Resolver:
         marker the ``!ref:`` tag produces, so identity semantics are identical
         (``${ref:x}`` twice yields ONE shared instance).
 
-        ``${clone:x}`` is REFUSED here (removed 2026-08-15, zero users): it must
+        ``${clone:x}`` is REFUSED here (removed, zero users): it must
         not fall through and survive as a literal string in the config.
         """
         if name not in _MARKER_RESOLVERS:
             return None
         if name == "clone":
             raise ConfigurationError(
-                "${clone:...} was removed (2026-08-15) — it had no users, and independence has one "
+                "${clone:...} was removed — it had no users, and independence has one "
                 "spelling: write the marker again. To SHARE one instance use ${ref:...}"
             )
         from confluid.fluid import Reference
@@ -971,6 +974,7 @@ class Resolver:
                             )
                     found = self._lookup_path_found(name, ctx)
                     if found is not PATH_MISS:
+                        self._report_top_level_read(_first_segment(name), ctx)
                         if isinstance(found, (dict, list)):
                             if id(found) in self._resolving:
                                 raise ConfigurationError(
@@ -991,6 +995,17 @@ class Resolver:
         if default_val is not None:
             return self._resolve_fallback(default_val, local_context)
         return None, False
+
+    def _report_top_level_read(self, head: str, ctx: Dict[str, Any]) -> None:
+        """A placeholder read the document's top-level ``head``: the report counts that key as used.
+
+        Registered as well as marked, since pass 6 runs before the engine registers the document's keys (the used flag
+        survives that registration). Only when the value read IS the top-level entry: a sibling key of the same name
+        that answered the placeholder leaves the top-level key as unused as it was.
+        """
+        if self.report is not None and head in self.context and ctx.get(head) is self.context[head]:
+            self.report.add_config_keys((head,))
+            self.report.mark_used(head)
 
     def _parse_primitive(self, value: str) -> Any:
         """Convert string to appropriate Python primitive."""

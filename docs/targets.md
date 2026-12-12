@@ -81,7 +81,7 @@ from confluid import configurable
 
 @configurable
 def build_model(num_classes: int = 10, backbone: str = "resnet18"):
-    return ...   # a plain builder function is now a first-class configurable target
+    return ...   # a plain builder function is a first-class configurable target
 ```
 
 A `@configurable` function has its **call** validated against its signature (the

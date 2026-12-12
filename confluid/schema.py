@@ -81,10 +81,10 @@ def _build_hierarchy_recursive(obj: Any, prefix: str, hierarchy: Dict[str, Any],
     # 1. Handle Functions/Callables specifically.
     #
     # The test is ``isroutine``, NOT ``callable(obj) and not
-    # __confluid_configurable__`` as it was until 2026-08-11: ``register()`` /
+    # __confluid_configurable__``: ``register()`` /
     # ``@configurable`` STAMP that marker on the function object itself, so every
-    # registered builder function failed this branch, fell through to the class
-    # path below, and had its signature read off ``types.FunctionType.__init__``
+    # registered builder function would fail that test, fall through to the class
+    # path below, and have its signature read off ``types.FunctionType.__init__``
     # = ``object.__init__`` = ``(*args, **kwargs)`` — every parameter filtered
     # out, ``get_hierarchy()`` returning ``{}`` for a target whose params
     # ``input_specs`` / ``to_pydantic`` / ``parse_param_docs`` all reported. That

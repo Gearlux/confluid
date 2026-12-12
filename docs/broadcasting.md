@@ -149,7 +149,7 @@ from confluid import NoBroadcast, configurable
 @configurable
 class Transform:
     def __init__(self, name: NoBroadcast[str] = "t", strength: float = 1.0):
-        self.name = name          # a top-level ``name:`` key no longer lands here
+        self.name = name          # a top-level ``name:`` key does not land here
         self.strength = strength  # still broadcastable
 
 @configurable(broadcast=False)     # class-level: NO bare key ever lands
@@ -187,7 +187,7 @@ class Passthrough:
     def __init__(self, **kwargs):   # accept-list unknowable
         self.options = kwargs
 
-# name: "x" / lr: 0.1 / ANY other bare top-level key now lands on Passthrough
+# name: "x" / lr: 0.1 / ANY other bare top-level key lands on Passthrough
 ```
 
 **Where such a key lands follows the addressing**, the same split the two
@@ -264,7 +264,7 @@ keeps `on_cpu` in the accept-list because the body-slot scan reads the
 ```python
 graph = load("""
 on_cpu: true        # a declared name — still cascades in
-batch_size: 32      # aimed at something else — no longer lands
+batch_size: 32      # aimed at something else — does not land
 meter: !class:F1
 """)
 graph["meter"].on_cpu               # True
@@ -405,7 +405,7 @@ Two points worth knowing:
 
 ## What a mapping at a slot means — decided by what the slot holds
 
-One rule, identical on the load path and under `configure()` (2026-08-13):
+One rule, identical on the load path and under `configure()`:
 
 | The slot currently holds | `engine: {power: 50}` does |
 |---|---|
@@ -491,6 +491,21 @@ confluid-bake mypackage otherpackage        # == python -m confluid.bake ...
 
 confluid-bake mypackage --check             # CI drift guard: exit 1 if stale
 ```
+
+`confluid-bake` is installed with confluid; it needs no extra.
+
+| argument | meaning |
+| --- | --- |
+| `packages` | one or more importable package names to scan; each gets its own `<package>/_confluid_baked.py` |
+| `--check` | write nothing; compare each package's table with what a bake would write, and exit 1 when one differs |
+
+It prints one line per package, ending in `[updated]`, `[up to date]`, or with `--check` `[STALE]`:
+
+```
+mypackage: 36 classes -> /src/mypackage/_confluid_baked.py [updated]
+```
+
+A package with no table yet is stale under `--check`. The exit code is 0 otherwise.
 
 At runtime the engine unions three sources — `live scan ∪ declared ∪ baked` —
 consulting the baked table per MRO class only when the live scan finds nothing,

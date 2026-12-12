@@ -20,14 +20,15 @@ view, ``AugAssign`` and literal ``setattr(self, "x", …)`` included) and
 ``PartialClass(...)`` call — deferred body slots, serialized as
 ``_partial_: true``).
 
-This module imports ONLY the stdlib, so it is a dependency leaf: safe for the
-optional-pydantic consumer, and structurally incapable of import cycles.
+This module imports ONLY the stdlib and :mod:`confluid.exceptions` (itself
+stdlib-only), so it stays a dependency leaf: safe for the optional-pydantic
+consumer, and structurally incapable of import cycles.
 
 Load-bearing subtlety: ``inspect.getsource`` follows
 ``functools.wraps``' ``__wrapped__``, so scanning ``cls.__dict__["__init__"]``
 AFTER ``@configurable`` wrapped it still parses the ORIGINAL constructor
-source — never the 6-line validation wrapper. Keep using ``getsource``; never
-read ``__code__`` directly. Pinned by
+source — never the 6-line validation wrapper. Keep using ``getsource``; read
+``__code__`` only off ``inspect.unwrap``'s answer, never the wrapper's. Pinned by
 ``tests/test_introspect.py::test_scan_sees_through_configurable_wrapper``.
 """
 
@@ -37,8 +38,12 @@ import ast
 import functools
 import importlib
 import inspect
+import linecache
 import textwrap
+import tokenize
 import types
+from pathlib import Path
+from types import CodeType
 from typing import (
     Annotated,
     Any,
@@ -57,7 +62,12 @@ from typing import (
     get_type_hints,
 )
 
+from confluid.exceptions import SourceChangedError
+
 SlotKind = Literal["assign", "annassign", "augassign", "setattr"]
+
+#: A statement that defines a class or a function.
+DefinitionNode = Union[ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef]
 
 #: Basename of the generated per-package bake table module (``confluid.bake``
 #: writes ``<package>/_confluid_baked.py``; :func:`baked_init_attrs` imports it).
@@ -105,6 +115,104 @@ def init_callable(target: Any) -> Optional[Any]:
     return target
 
 
+#: Per source file: the lines last parsed (``linecache`` hands out the same list until the file changes) and what
+#: they define (:func:`_definitions`).
+_definitions_cache: Dict[str, Tuple[List[str], FrozenSet[Tuple[int, str]]]] = {}
+
+
+def outermost_name(qualname: str) -> str:
+    """``qualname`` without the functions around it: ``make.<locals>.C.__init__`` → ``C.__init__``.
+
+    A ``global`` declaration drops those from a code object's name, so they are never compared.
+    """
+    return qualname.rsplit("<locals>.", 1)[-1]
+
+
+def walk_definitions(tree: ast.AST) -> Iterator[Tuple[str, DefinitionNode]]:
+    """``(qualname, node)`` of every class and function under ``tree``, in no particular order, each named as Python
+    names it: ``Outer.method``, ``make.<locals>.Made``."""
+    pending: List[Tuple[ast.AST, str]] = [(tree, "")]
+    while pending:
+        node, prefix = pending.pop()
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                yield prefix + child.name, child
+                within = "." if isinstance(child, ast.ClassDef) else ".<locals>."
+                pending.append((child, f"{prefix}{child.name}{within}"))
+            else:
+                pending.append((child, prefix))
+
+
+def definition_start(node: DefinitionNode) -> int:
+    """The line a definition begins on, as a code object states it: its first decorator's, else its own."""
+    return node.decorator_list[0].lineno if node.decorator_list else node.lineno
+
+
+def _definitions(filename: str, lines: List[str]) -> FrozenSet[Tuple[int, str]]:
+    """``(first line, name)`` of every function ``lines`` defines, as a code object states them: the line of its
+    first decorator or its ``def``, and its name with the classes around it. Empty when the text does not parse."""
+    cached = _definitions_cache.get(filename)
+    if cached is not None and cached[0] is lines:
+        return cached[1]
+    try:
+        tree: ast.AST = ast.parse("".join(lines))
+    except (SyntaxError, ValueError):
+        tree = ast.Module(body=[], type_ignores=[])
+    definitions = frozenset(
+        (definition_start(node), outermost_name(qualname))
+        for qualname, node in walk_definitions(tree)
+        if not isinstance(node, ast.ClassDef)
+    )
+    _definitions_cache[filename] = (lines, definitions)
+    return definitions
+
+
+def _still_defined(code: CodeType, definitions: FrozenSet[Tuple[int, str]]) -> bool:
+    """Whether ``definitions`` holds ``code``'s function on its first line: under its name and the classes around
+    it, or under its bare name outside every class — a function patched onto a class takes the class's name in its
+    code object (fastai's ``@patch def __init__``) while its text stays where it was."""
+    line = code.co_firstlineno
+    return (line, outermost_name(code.co_qualname)) in definitions or (line, code.co_name) in definitions
+
+
+def _source_text(init_func: Any) -> Optional[str]:
+    """``init_func``'s source as its file holds it NOW; ``None`` when there is no source to read.
+
+    ``inspect`` reads the file on disk at the line the LOADED code was compiled from. A file rewritten after its
+    import holds something else there: the read raises ``tokenize.TokenError`` or ``SyntaxError``, runs out of
+    file, or answers other code — which a scan would take for this constructor's body. So the file, where there is
+    one, must still define this function on that line (:func:`_still_defined`). A rewrite that leaves that much in
+    place cannot be told apart and is read as it is.
+
+    Raises:
+        SourceChangedError: The file no longer defines this function where the loaded code says it does.
+    """
+    function = inspect.unwrap(init_func)
+    code = getattr(function, "__code__", None)
+    if code is None:  # a built-in or compiled callable: no source
+        return None
+    try:
+        source: Optional[str] = inspect.getsource(function)
+    except TypeError:
+        return None
+    except (OSError, SyntaxError, tokenize.TokenError):
+        source = None
+    # A lambda has no ``def`` to look for; a function without a file of its own has nothing that could have changed.
+    if not code.co_name.isidentifier() or not Path(code.co_filename).is_file():
+        return source
+    lines = linecache.getlines(code.co_filename)
+    # No lines from a file that holds something: it cannot be read, so there is no source. An EMPTY file has lost the
+    # definition (before Python 3.13 ``linecache`` answers no lines for one).
+    if not lines and Path(code.co_filename).stat().st_size:
+        return source
+    if not _still_defined(code, _definitions(code.co_filename, lines)):
+        raise SourceChangedError(
+            f"{code.co_filename}:{code.co_firstlineno}: {function.__qualname__} is no longer there: the file changed "
+            f"after it was imported. Restart the process to load the file as it is now."
+        )
+    return source
+
+
 def init_source_available(init_func: Any) -> bool:
     """True when ``inspect.getsource`` can read this ``__init__``'s source.
 
@@ -119,12 +227,11 @@ def init_source_available(init_func: Any) -> bool:
     Like the scanners below, this sees through ``functools.wraps`` wrappers
     (``getsource`` follows ``__wrapped__``), so probing the validation-wrapped
     ``__init__`` reports on the ORIGINAL constructor's source.
+
+    Raises:
+        SourceChangedError: The file changed after its import (:func:`_source_text`).
     """
-    try:
-        inspect.getsource(init_func)
-    except (OSError, TypeError):
-        return False
-    return True
+    return _source_text(init_func) is not None
 
 
 def baked_init_attrs(klass: Any) -> Optional[Tuple[str, ...]]:
@@ -180,10 +287,12 @@ def scan_init_body(init_func: Any) -> Tuple[BodySlot, ...]:
     Underscore-prefixed names are filtered at scan time. Unreadable source
     (``inspect.getsource`` failure) or unparsable source returns ``()`` —
     callers treat "no source" as "no body slots".
+
+    Raises:
+        SourceChangedError: The file changed after its import (:func:`_source_text`) — never "no body slots".
     """
-    try:
-        source = inspect.getsource(init_func)
-    except (OSError, TypeError):
+    source = _source_text(init_func)
+    if source is None:
         return ()
     try:
         # ``textwrap.dedent`` preserves relative indentation (strips the
@@ -208,7 +317,7 @@ def scan_init_body(init_func: Any) -> Tuple[BodySlot, ...]:
 
     def _assigned(target: Any, value: Any) -> Iterator[Tuple[str, Any]]:
         # ``self.start, self.stop = 0, 10`` declares the same two slots as two plain
-        # assignments (review 2026-08-13 I1 — the tuple form was invisible, so a bare key
+        # assignments (I1 — the tuple form was invisible, so a bare key
         # silently did not land). Each element is paired with its own right-hand
         # element when the right side is a same-length literal tuple/list, so the
         # literal default reaches ``Slot.default``; otherwise no value is captured.
@@ -282,9 +391,7 @@ def init_partial_setattr_names(init_func: Any) -> Set[str]:
 #: The call names that mark a body slot deferred. This scan matches on the NAME in
 #: the SOURCE, so a name dropped here stops deferring silently — no error, no
 #: diagnostic, the slot is simply built and an optimizer is constructed without its
-#: params. The pre-rename ``PartialClass`` / ``Partial`` spellings were carried here for
-#: exactly that reason and went with the aliases (2026-08-11); adding a new spelling
-#: means adding it here in the same change.
+#: params. Adding a new spelling means adding it here in the same change.
 _PARTIAL_CALL_NAMES = ("PartialClass", "Partial")
 
 
@@ -442,7 +549,7 @@ class Slot(NamedTuple):
 #: module imports only the stdlib and must keep doing so.
 #: The VALUE is ``(target, slots)``: an id-keyed entry (an UNHASHABLE callable)
 #: must pin the object whose address keys it — a freed callable's recycled id
-#: served the previous callable's slots (review 2026-08-13 I7; the memo mandate).
+#: served the previous callable's slots (I7; the memo mandate).
 _slots_cache: Dict[Any, Tuple[Any, Tuple["Slot", ...]]] = {}
 
 
@@ -476,7 +583,7 @@ def slots(target: Any) -> Tuple["Slot", ...]:
     # A class with no ``__init__`` anywhere resolves to ``object.__init__`` —
     # ``(*args, **kwargs)``, which every reader took as "accepts EVERY key": each
     # bare key in the document landed on it, and an addressed key reached
-    # ``object.__init__`` and crashed (review 2026-08-13 I3). It declares no
+    # ``object.__init__`` and crashed (I3). It declares no
     # constructor parameters, exactly like ``def __init__(self): pass``.
     if init is not None and init is not object.__init__:
         try:
@@ -583,10 +690,9 @@ def _body_slot_sources(target: type) -> List[Tuple[str, Any, Any, Any, Any]]:
     is consulted per MRO class only when that class's live scan finds nothing.
 
     The ANNOTATION is resolved here — ``self.run_name: Optional[str] = None`` is a
-    typed slot, and reporting it as ``Any`` is a lie the class did not tell. It
-    was resolved TWICE elsewhere until 2026-08-12 (``pydantic_export`` for its
-    typed fields, ``confluid.partial`` for ``Partial[T]`` detection) with nothing
-    checking the two agreed, across 163 annotated body slots in this workspace.
+    typed slot, and reporting it as ``Any`` is a lie the class did not tell. One
+    resolution keeps its readers (``pydantic_export`` for its typed fields,
+    ``confluid.partial`` for ``Partial[T]`` detection) in agreement.
     A declared (``broadcast_attrs=``) or baked name carries no annotation and stays
     ``Any``; so does an unannotated ``self.x = …``.
 
@@ -688,7 +794,7 @@ def _evaluate_forwardrefs(anno: Any, scope: Dict[str, Any]) -> Any:
     ``Partial["Optim"]`` evals to a subscript carrying a ``ForwardRef`` — never a
     plain string — so the I4 re-resolve does not fire, and degrading straight to
     ``Any`` cost the slot its deferral while the SAME spelling on a ctor param
-    resolved (N5, review 2026-08-19: ``get_type_hints`` evaluates it there). This
+    resolved (N5: ``get_type_hints`` evaluates it there). This
     is the same evaluation, through the public API: a probe function whose one
     annotation is ``anno``, resolved with extras kept (``Partial``/``Mandatory``
     are ``Annotated``). ``None`` when a name is genuinely absent — the caller

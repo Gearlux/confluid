@@ -92,9 +92,8 @@ def body_slot_partial_names(cls: Any) -> Set[str]:
         if init is None:
             continue
         names |= init_partial_setattr_names(init)
-    # Deferred by ANNOTATION — projected from the ONE enumeration since 2026-08-12.
-    # It used to resolve these annotations itself, independently of the copy in
-    # ``pydantic_export``, with nothing checking the two agreed.
+    # Deferred by ANNOTATION — projected from the ONE enumeration, so these annotations
+    # resolve once, in agreement with ``pydantic_export``.
     #
     # One deliberate widening: ``slots()`` walks the whole MRO, so a body slot
     # declared on a NON-``@configurable`` base now counts, where the loop above

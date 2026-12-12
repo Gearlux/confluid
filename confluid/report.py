@@ -15,7 +15,7 @@ Three buckets:
   addressed recursion, nested-class broadcast). Last-write-wins collapses to
   ONE record per attribute per object — the final effective assignment.
 * **failed** — deliberately small. An ADDRESSED key naming nothing the target
-  declares records ``"unknown-attribute"`` (B1, 2026-08-12 —
+  declares records ``"unknown-attribute"`` (B1 —
   ``engine._warn_undeclared`` and ``_MergeSink.unknown``; the own-kwarg form still
   APPLIES the value, warning as it does). Per-field validation failures
   (``"validation"``) stay ``configure()``-only: on the load path
@@ -23,7 +23,8 @@ Three buckets:
   in the layering) and strict mode already raises located
   ``ConstructionError``s.
 * **unused** — candidate top-level document keys that matched NOTHING across
-  the whole pass. Candidates are registered explicitly
+  the whole pass: no object took the key, and no ``!ref:`` (pass 7) or
+  ``${a.b}`` placeholder (pass 6) read its top-level entry. Candidates are registered explicitly
   (:meth:`ConfigurationReport.add_config_keys`) and :meth:`mark_used` is a
   no-op for unregistered names, so hoisted routing metadata (EXACT/STRICT
   view entries) can never false-positive.

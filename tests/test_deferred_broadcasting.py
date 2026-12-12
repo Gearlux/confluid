@@ -185,10 +185,9 @@ def test_broadcast_reaches_body_assigned_LAZY_attribute() -> None:
     """A Partial body slot is CONFIGURED by broadcasting, exactly like a Target one.
 
     Deferral means "do not BUILD it", not "do not configure it" — merging keys into
-    a marker's kwargs constructs nothing. Until 2026-08-03 a Partial was returned
-    untouched, so a `!lazy:` marker written in the DOCUMENT received bare keys while
-    an identical one created in an `__init__` BODY did not, and a consumer's
-    code-declared optimizer could not be retuned from config at all.
+    a marker's kwargs constructs nothing. So a `!lazy:` marker created in an `__init__`
+    BODY receives bare keys exactly like one written in the DOCUMENT, and a consumer's
+    code-declared optimizer can be retuned from config.
     """
     get_registry().register_class(BodyAssignedLazy, name="BodyAssignedLazy")
     config = {"obj": _inst("BodyAssignedLazy"), "power": 321}
@@ -235,10 +234,9 @@ def test_a_bare_key_overrides_a_marker_kwarg_that_was_set_in_CODE() -> None:
     """A code-set marker kwarg is a DEFAULT, and defaults are what broadcasting overrides.
 
     `BodyAssignedLazy` presets `type="diesel"` the way a consumer presets
-    `PartialClass(AdamW, lr=1e-4)`. Before 2026-08-03 that kwarg blocked the bare key, so
-    WHERE a default was written decided whether config could reach it: a plain
-    `def __init__(self, type="diesel")` loses to a bare `type:`, while the identical
-    default on a marker held out. The run then used the hard-coded value silently.
+    `PartialClass(AdamW, lr=1e-4)`. A bare key overrides it, so WHERE a default is written
+    never decides whether config can reach it: a default on a marker loses to a bare
+    `type:` exactly like a plain `def __init__(self, type="diesel")` does.
     """
     get_registry().register_class(BodyAssignedLazy, name="BodyAssignedLazy")
     config = {"obj": _inst("BodyAssignedLazy"), "type": "electric"}
@@ -292,7 +290,7 @@ if __name__ == "__main__":
 
 
 # ---------------------------------------------------------------------------
-# ENG-17 / ENG-11 (review 2026-08-19) — the post-init path honours BOTH deferral
+# ENG-17 / ENG-11 — the post-init path honours BOTH deferral
 # signals, and the promotion keeps the marker's location.
 # ---------------------------------------------------------------------------
 

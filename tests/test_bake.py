@@ -269,7 +269,7 @@ def test_a_frozen_packages_baked_body_slots_reach_the_generated_schema(pkg_facto
 
     A TASKS entry claimed `_post_init_field_specs` "still reads scan_init_body only", so a
     frozen deployment would lose body-slot schema fields even with a bake table. That premise
-    went stale when the walk consolidated onto ``introspect.slots()`` (2026-08-12): the
+    went stale when the walk consolidated onto ``introspect.slots()``: the
     enumeration's own per-MRO-class fallback (scan empty → baked names, source ``"baked"``,
     annotation ``Any``) feeds every projection, the schema included. Baked names become
     untyped OPTIONAL fields — exactly what the entry asked for.

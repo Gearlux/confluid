@@ -49,7 +49,7 @@ plugs into the passes, and from the eight names most configs need:
 | Name | One line |
 |---|---|
 | `ConfigurationReport` | Applied / failed / unused keys for one pass; `.explain(key)` shows why a key has its value |
-| `collect_report` | Context manager collecting a report across `load`/`flow` |
+| `collect_report` | Context manager collecting a report across `load`/`flow`; `collect_report(report)` continues a given one |
 
 ## Settability & broadcasting — [Broadcasting & Ordered Matching](broadcasting.md)
 
@@ -98,6 +98,7 @@ plugs into the passes, and from the eight names most configs need:
 | Name | One line |
 |---|---|
 | `dump` | A live object graph → reloadable YAML |
+| `dump_key` | What `dump` would write, as a value to compare — made without writing the YAML |
 | `dump_python` | A live object graph → the Python script that builds it again |
 | `register_dump_spelling` | The document spelling of a third-party value type — a marker or plain value, or decline to the placeholder |
 
@@ -141,6 +142,7 @@ plugs into the passes, and from the eight names most configs need:
 | `deep_merge` | Merge one config tree onto another, Fluid-aware |
 | `expand_dotted_keys` | `a.b: 1` → `a: {b: 1}` at the document top level |
 | `parse_value` | Coerce a string to its YAML-native type (`"100"` → `100`) |
+| `qualname` | The dotted importable path of a class or builder function (`collections.OrderedDict`) |
 
 ## Errors — [Error Handling](errors.md)
 
@@ -158,6 +160,7 @@ plugs into the passes, and from the eight names most configs need:
 | `ValidationModeError` | An invalid validation-mode value |
 | `ScopeError` | See Scopes above |
 | `IntrospectionError` | A signature/docstring scan failure (also a `TypeError`) |
+| `SourceChangedError` | A source file changed after its import, so a constructor cannot be read (also a `RuntimeError`) |
 | `PythonDumpError` | `dump_python` met a value no script can build (also a `ValueError`) |
 | `WorkspaceEnvError` | A workspace-env loading failure (also a `RuntimeError`) |
 | `format_yaml_loc` | The `file:line` suffix helper error messages use |
@@ -168,7 +171,7 @@ plugs into the passes, and from the eight names most configs need:
 |---|---|---|
 | `emit(source, *, scopes=None)` | The resolved document for a path or YAML text, as plain YAML — passes 1–7 + the serializer | [hydraide](hydraide.md) |
 | `check(path, *, scopes=None)` | `None` when the file is its own resolution, else a unified diff | [hydraide](hydraide.md) |
-| `hydraide` (console script, `confluid[cli]`) | `hydraide emit CONFIG [--scope DIM=VALUE]… [-o FILE]` / `hydraide check CONFIG` / `hydraide completion bash\|zsh\|fish` — Click, `confluid/cli.py`; `--scope` completes from the document | [hydraide](hydraide.md) → "The command line" |
+| `hydraide` (console script, `confluid[cli]`) | `hydraide emit CONFIG [--scope DIM=VALUE]… [-o FILE]` / `hydraide check CONFIG [--scope DIM=VALUE]…` / `hydraide completion bash\|zsh\|fish` — Click, `confluid/cli.py`; `--scope` completes from the document | [hydraide](hydraide.md) → "The command line" |
 
 ## `confluid.spelling` — the reserved-key spelling → the tag spelling
 

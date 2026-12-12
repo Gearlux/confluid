@@ -137,20 +137,21 @@ model:
   _target_: Model
   hidden: 64                # the dotted override, applied
   lr: 0.3                   # the scoped bare key, broadcast — visible, not implicit
-lr: 0.3
 train_set:
   _target_: Stream
-  lr: 0.3
   ops:
   - &preprocess_0           # a shared marker is a NAMED anchor
     _target_: Resize
     size: 224
+  lr: 0.3
 preprocess:
 - *preprocess_0
 optimizer:
   _target_: Adam
   _partial_: true
   lr: 0.3
+model.hidden: 64            # the dotted line, re-written after the keys it beat
+lr: 0.3
 ```
 
 Both spellings are first-class *input* — a file may mix them, and neither warns.
@@ -208,8 +209,8 @@ file.
 ## The other direction: `confluid.spelling.to_tags`
 
 hydraide turns the tag form into the plain form. A file that came the other way —
-an emitted artefact you now want to *edit*, a config written before the tag form
-was preferred — is converted back **line by line** by `confluid.spelling`, so its
+an emitted artefact you now want to *edit*, a config written in the reserved-key
+form — is converted back **line by line** by `confluid.spelling`, so its
 comments and layout survive:
 
 ```yaml
