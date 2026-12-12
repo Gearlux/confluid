@@ -39,7 +39,7 @@ import yaml
 
 from confluid.exceptions import ConfluidError
 from confluid.introspect import DefinitionNode, definition_start, outermost_name, walk_definitions
-from confluid.keys import TARGET_KEY
+from confluid.keys import TARGET_KEY, is_include_key
 from confluid.loader import resolve_config_path
 from confluid.packages import is_package_reference, resolve_package_reference
 from confluid.registry import load_configurables, resolve_class
@@ -438,8 +438,8 @@ def _node_mentions(node: Optional[yaml.Node], text: str, seen: Set[int]) -> Iter
                     match = _TARGET.match(target[0])
                     if match:
                         yield ("class", match.group(0), target[1], target[2], target[2] + match.end())
-            elif name in ("include", "import"):
-                kind: _FoundKind = "include" if name == "include" else "import"
+            elif is_include_key(name) or name == "import":
+                kind: _FoundKind = "import" if name == "import" else "include"
                 items = value.value if isinstance(value, yaml.SequenceNode) else [value]
                 for item in items:
                     if isinstance(item, yaml.ScalarNode):

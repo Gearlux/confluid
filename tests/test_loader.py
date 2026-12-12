@@ -553,33 +553,54 @@ def test_a_dotted_STRING_key_still_expands_beside_non_string_keys(tmp_path: Path
 # ---------------------------------------------------------------------------
 
 
-def test_two_include_directives_are_each_pasted_where_they_stand(tmp_path: Path) -> None:
-    """The P11 case, now kept: a.yaml was once silently never read. Each include: is pasted at its own line, so a
-    base included first is overridden by the lines below it, and a file included last overrides them."""
+def test_a_second_include_is_written_under_a_name_and_pasted_where_it_stands(tmp_path: Path) -> None:
+    """The P11 case: a.yaml was once silently never read. A mapping's further includes are ``include-<name>:`` keys —
+    no key twice — each pasted at its own line: a base included first is overridden by the lines below it, and a file
+    included last overrides them."""
     (tmp_path / "a.yaml").write_text("x: from_a\ny: from_a\nz: from_a\n")
     (tmp_path / "b.yaml").write_text("z: from_b\n")
     main = tmp_path / "main.yaml"
-    main.write_text("include: a.yaml\ny: mine\nz: mine\ninclude: b.yaml\n")
+    main.write_text("include: a.yaml\ny: mine\nz: mine\ninclude-settings: b.yaml\n")
 
     assert load(str(main)) == {"x": "from_a", "y": "mine", "z": "from_b"}
 
 
-def test_three_include_directives_keep_their_order(tmp_path: Path) -> None:
+def test_named_includes_keep_their_order_and_need_no_plain_one(tmp_path: Path) -> None:
     for name in "abc":
         (tmp_path / f"{name}.yaml").write_text(f"v: {name}\n{name}: 1\n")
     main = tmp_path / "main.yaml"
-    main.write_text("include: a.yaml\nv: mine\ninclude: [b.yaml]\ninclude: c.yaml\n")
+    main.write_text("include-base: a.yaml\nv: mine\ninclude-more: [b.yaml]\ninclude-last: c.yaml\n")
 
     assert load(str(main)) == {"a": 1, "b": 1, "c": 1, "v": "c"}
 
 
-def test_a_repeated_include_inside_a_nested_mapping_is_pasted_there(tmp_path: Path) -> None:
+def test_a_named_include_inside_a_nested_mapping_is_pasted_there(tmp_path: Path) -> None:
     (tmp_path / "a.yaml").write_text("lr: 0.1\n")
     (tmp_path / "b.yaml").write_text("lr: 0.9\n")
     main = tmp_path / "main.yaml"
-    main.write_text("opt:\n  include: a.yaml\n  lr: 0.5\n  include: b.yaml\n")
+    main.write_text("opt:\n  include: a.yaml\n  lr: 0.5\n  include-tuned: b.yaml\n")
 
     assert load(str(main)) == {"opt": {"lr": 0.9}}
+
+
+def test_a_second_plain_include_is_refused_with_the_spelling_to_use(tmp_path: Path) -> None:
+    """Two ``include:`` keys are one key twice — what YAML forbids, and what every other YAML reader loses."""
+    (tmp_path / "a.yaml").write_text("x: 1\n")
+    (tmp_path / "b.yaml").write_text("y: 2\n")
+    main = tmp_path / "main.yaml"
+    main.write_text("include: a.yaml\nz: 3\ninclude: b.yaml\n")
+
+    with pytest.raises(ConfigurationError) as exc:
+        load(str(main))
+
+    message = str(exc.value)
+    assert "duplicate key 'include'" in message and "main.yaml:3:1" in message, message
+    assert "write a further include under a name of its own: include-<name>:" in message, message
+
+
+def test_a_key_that_only_starts_with_include_is_an_ordinary_key() -> None:
+    """Only the hyphen names an include: no Python parameter can hold one, so ``include_data`` stays a setting."""
+    assert load("include_data: false\nincludes: [a]\n") == {"include_data": False, "includes": ["a"]}
 
 
 def test_a_duplicated_ordinary_key_is_refused() -> None:

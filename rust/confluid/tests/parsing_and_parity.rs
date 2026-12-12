@@ -199,11 +199,12 @@ fn malformed_markers_and_duplicate_keys_are_refused_with_locations() {
     );
 }
 
-// Python: tests/test_loader.py::test_two_include_directives_are_each_pasted_where_they_stand — the P11 case, now
-// kept: a.yaml was once silently never read. Each include: is pasted at its own line, so a base included first is
-// overridden by the lines below it, and a file included last overrides them.
+// Python: tests/test_loader.py::test_a_second_include_is_written_under_a_name_and_pasted_where_it_stands — the P11
+// case: a.yaml was once silently never read. A mapping's further includes are `include-<name>:` keys, each pasted
+// at its own line: a base included first is overridden by the lines below it, and a file included last overrides
+// them.
 #[test]
-fn two_include_directives_are_each_pasted_where_they_stand() {
+fn a_second_include_is_written_under_a_name_and_pasted_where_it_stands() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(
         dir.path().join("a.yaml"),
@@ -214,7 +215,7 @@ fn two_include_directives_are_each_pasted_where_they_stand() {
     let main = dir.path().join("main.yaml");
     std::fs::write(
         &main,
-        "include: a.yaml\ny: mine\nz: mine\ninclude: b.yaml\n",
+        "include: a.yaml\ny: mine\nz: mine\ninclude-settings: b.yaml\n",
     )
     .unwrap();
 
@@ -228,9 +229,9 @@ fn two_include_directives_are_each_pasted_where_they_stand() {
     assert_eq!(doc.get_typed::<String>("z").unwrap(), "from_b");
 }
 
-// Python: tests/test_loader.py::test_three_include_directives_keep_their_order.
+// Python: tests/test_loader.py::test_named_includes_keep_their_order_and_need_no_plain_one.
 #[test]
-fn three_include_directives_keep_their_order() {
+fn named_includes_keep_their_order_and_need_no_plain_one() {
     let dir = tempfile::tempdir().unwrap();
     for name in ["a", "b", "c"] {
         std::fs::write(
@@ -242,7 +243,7 @@ fn three_include_directives_keep_their_order() {
     let main = dir.path().join("main.yaml");
     std::fs::write(
         &main,
-        "include: a.yaml\nv: mine\ninclude: [b.yaml]\ninclude: c.yaml\n",
+        "include-base: a.yaml\nv: mine\ninclude-more: [b.yaml]\ninclude-last: c.yaml\n",
     )
     .unwrap();
 
@@ -257,16 +258,48 @@ fn three_include_directives_keep_their_order() {
     assert_eq!(doc.get_typed::<String>("v").unwrap(), "c");
 }
 
-// Python: tests/test_loader.py::test_a_repeated_include_inside_a_nested_mapping_is_pasted_there.
+// Python: tests/test_loader.py::test_a_second_plain_include_is_refused_with_the_spelling_to_use.
 #[test]
-fn a_repeated_include_inside_a_nested_mapping_is_pasted_there() {
+fn a_second_plain_include_is_refused_with_the_spelling_to_use() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.yaml"), "x: 1\n").unwrap();
+    std::fs::write(dir.path().join("b.yaml"), "y: 2\n").unwrap();
+    let main = dir.path().join("main.yaml");
+    std::fs::write(&main, "include: a.yaml\nz: 3\ninclude: b.yaml\n").unwrap();
+
+    let message = load(&main).unwrap_err().to_string();
+    assert!(message.contains("duplicate key \"include\""), "{message}");
+    assert!(message.contains("main.yaml:3:1"), "{message}");
+    assert!(
+        message.contains("write a further include under a name of its own: include-<name>:"),
+        "{message}"
+    );
+}
+
+// Python: tests/test_loader.py::test_a_key_that_only_starts_with_include_is_an_ordinary_key.
+#[test]
+fn a_key_that_only_starts_with_include_is_an_ordinary_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let main = dir.path().join("main.yaml");
+    std::fs::write(&main, "include_data: false\nincludes: [a]\n").unwrap();
+    let doc = load(&main).unwrap();
+    let Value::Map(m) = &doc else {
+        panic!("expected a mapping, got {doc:?}")
+    };
+    assert_eq!(m.len(), 2, "{doc:?}");
+    assert!(!doc.get_typed::<bool>("include_data").unwrap());
+}
+
+// Python: tests/test_loader.py::test_a_named_include_inside_a_nested_mapping_is_pasted_there.
+#[test]
+fn a_named_include_inside_a_nested_mapping_is_pasted_there() {
     let dir = tempfile::tempdir().unwrap();
     std::fs::write(dir.path().join("a.yaml"), "lr: 0.1\n").unwrap();
     std::fs::write(dir.path().join("b.yaml"), "lr: 0.9\n").unwrap();
     let main = dir.path().join("main.yaml");
     std::fs::write(
         &main,
-        "opt:\n  include: a.yaml\n  lr: 0.5\n  include: b.yaml\n",
+        "opt:\n  include: a.yaml\n  lr: 0.5\n  include-tuned: b.yaml\n",
     )
     .unwrap();
 

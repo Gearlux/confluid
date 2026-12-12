@@ -247,6 +247,10 @@ Each is a record of `docs/architecture.md`, by number.
   `XDG_CONFIG_HOME`, `XDG_CONFIG_DIRS` and `HOME` and chdir into `tmp_path` (`tests/test_search_paths.py`).
 - **`include:` works in every position, and scopes and includes settle by alternating;** a scope block's include is
   never opened unless the block activates (§17, `tests/test_includes.py`).
+- **A mapping's further includes are `include-<name>:` keys (§45):** every reader of the directive asks
+  `keys.is_include_key`, never `== "include"`. Only the hyphen names one: a key that merely starts with the word is
+  a setting. A second plain `include:` is a repeated key, refused (`tests/test_loader.py`; the Rust twin in
+  `rust/confluid/tests/parsing_and_parity.rs`).
 - **A `pkg://<distribution>/<path>` config is the file that distribution ships,** resolved before any tier and only
   among the named distribution's files (§33, `tests/test_package_includes.py`).
 - `import:` is honoured in every mapping position; a failed import warns for any `Exception` (`tests/test_loader.py`).

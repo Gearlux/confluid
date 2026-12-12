@@ -38,6 +38,7 @@ from loggair import get_logger
 
 from confluid.exceptions import ScopeError
 from confluid.fluid import Fluid, ScopeBlock, _at_yaml_loc, format_yaml_loc
+from confluid.keys import is_include_key
 from confluid.merger import deep_merge
 
 logger = get_logger("confluid.scopes")
@@ -512,7 +513,7 @@ def _splice_key(out: Dict[str, Any], key: str, value: Any) -> None:
         return
     existing = out[key]
     merged: Any
-    if key == "include":
+    if is_include_key(key):
         as_list = [*(existing if isinstance(existing, list) else [existing])]
         as_list.extend(value if isinstance(value, list) else [value])
         merged = as_list

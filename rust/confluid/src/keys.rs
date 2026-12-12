@@ -36,13 +36,14 @@ pub fn is_reserved_key(key: &str) -> bool {
 
 /// The directive that pastes other documents into a mapping, where it stands.
 pub const INCLUDE_KEY: &str = "include";
-/// A SECOND (third, …) `include:` of one mapping, as the loader keeps it: YAML holds a mapping's keys once, so the
-/// parser numbers each repeat `include\0<n>` — a key no document can spell — and every reader of the directive
-/// asks [`is_include_key`]. Each is pasted at its own line (architecture record 45).
-pub const REPEATED_INCLUDE_PREFIX: &str = "include\0";
+/// What a FURTHER include of one mapping starts with: `include-<name>:` (`include-settings: mine.settings.yaml`).
+/// YAML holds a mapping's keys once, so each include of a mapping is a key of its own, pasted at its own line
+/// (architecture record 45). The hyphen is what names the directive: no parameter name can hold one, so a setting
+/// such as `include_data` stays a setting. Every reader of the directive asks [`is_include_key`].
+pub const NAMED_INCLUDE_PREFIX: &str = "include-";
 
-/// Whether `key` is an `include:` directive of its mapping — the first one written, or a repeat.
+/// Whether `key` is an include directive of its mapping — `include:`, or a named `include-<name>:`.
 #[inline]
 pub fn is_include_key(key: &str) -> bool {
-    key == INCLUDE_KEY || key.starts_with(REPEATED_INCLUDE_PREFIX)
+    key == INCLUDE_KEY || key.starts_with(NAMED_INCLUDE_PREFIX)
 }

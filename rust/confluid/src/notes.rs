@@ -459,7 +459,7 @@ fn collect_scopes_and_feeds(
 }
 
 fn is_directive(name: &str) -> bool {
-    name == "include" || name == "import" || METADATA_KEYS.contains(&name)
+    crate::keys::is_include_key(name) || name == "import" || METADATA_KEYS.contains(&name)
 }
 
 fn mapping_notes(

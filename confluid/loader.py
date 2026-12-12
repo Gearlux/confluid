@@ -34,7 +34,6 @@ from confluid.keys import (
     NOTSCOPE_KEY,
     PARTIAL_KEY,
     REF_KEY,
-    REPEATED_INCLUDE_PREFIX,
     RESERVED_KEYS,
     SCOPE_KEY,
     TARGET_KEY,
@@ -432,7 +431,6 @@ def _refuse_malformed_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
     for the four tag constructors) go through here, so a new key-shape rule cannot
     be added to one spelling and forgotten in the other.
     """
-    _number_repeated_includes(node)
     _refuse_duplicate_keys(node, loader)
     _refuse_dotted_reserved_keys(node, loader)
     _refuse_empty_dotted_segments(node)
@@ -548,35 +546,17 @@ def _refuse_duplicate_keys(node: yaml.nodes.MappingNode, loader: yaml.SafeLoader
         first_line = seen.get(identity)
         if first_line is not None:
             where = _node_where(key, loader)
+            named = (
+                " To include one more file, write a further include under a name of its own: include-<name>:"
+                if key.value == INCLUDE_KEY
+                else ""
+            )
             raise ConfigurationError(
                 f"duplicate key {key.value!r} at {where} (first written at line {first_line}) — YAML "
                 f"requires a mapping's keys to be unique. Keeping the last value silently discards "
-                f"the first, which is what PyYAML would do."
+                f"the first, which is what PyYAML would do.{named}"
             )
         seen[identity] = key.start_mark.line + 1
-
-
-def _number_repeated_includes(node: yaml.nodes.MappingNode) -> None:
-    """Keep EVERY ``include:`` of the mapping ``node``, each where it was written: the second (third, …) key is
-    renamed ``include\x00<n>`` (``keys.REPEATED_INCLUDE_PREFIX``) before the mapping is built, so YAML's one key
-    per name loses none of them and the dict keeps their order — the order :func:`_splice_includes` pastes them in.
-    A mapping may then include a base first, override it, and include another file last::
-
-        include: base.yaml            # pasted here: everything below overrides it
-        lr: 0.3
-        include: mine.settings.yaml   # pasted here: it overrides everything above
-
-    Not a new precedence rule: each include is pasted at its line, as one ``include:`` always was. Only a plain
-    ``include`` key is numbered; a run twice over the same node finds the repeats numbered already."""
-    seen = 0
-    for key, _ in node.value:
-        if isinstance(key, yaml.nodes.ScalarNode) and key.tag == "tag:yaml.org,2002:str":
-            if key.value == INCLUDE_KEY:
-                seen += 1
-                if seen > 1:
-                    key.value = f"{REPEATED_INCLUDE_PREFIX}{seen}"
-            elif key.value.startswith(REPEATED_INCLUDE_PREFIX):
-                seen += 1
 
 
 def _str_keyed_mapping(loader: yaml.SafeLoader, node: yaml.nodes.MappingNode) -> Dict[str, Any]:
@@ -1261,13 +1241,13 @@ def _splice_includes(
     LAST position — the ordering rule, applied to composition. The common
     ``include:``-on-line-1 spelling folds to exactly what the old code produced.
 
-    A mapping may write ``include:`` more than once (:func:`_number_repeated_includes`): each is pasted at its own
+    A mapping's further includes are ``include-<name>:`` keys (``keys.is_include_key``): each is pasted at its own
     line, so a base included first and a file included last both take the place they were written in.
     """
     segments: List[Dict[str, Any]] = []
     current: Dict[str, Any] = {}
     for key, value in block.items():
-        if is_include_key(key):  # each include: of the mapping, the first and every repeat, at its own line
+        if is_include_key(key):  # each include of the mapping, plain or named, at its own line
             if current:
                 segments.append(current)
                 current = {}

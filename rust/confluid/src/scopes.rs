@@ -479,7 +479,7 @@ fn splice_key(out: &mut ValueMap, key: MapKey, value: Value) {
         return;
     }
     let existing = out.shift_remove(&key).expect("key present");
-    let merged = if key.as_str() == Some("include") {
+    let merged = if key.as_str().is_some_and(crate::keys::is_include_key) {
         let mut items = match existing {
             Value::Seq(v) => v,
             other => vec![other],

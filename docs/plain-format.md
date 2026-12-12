@@ -234,15 +234,20 @@ lr: 0.5      # duplicate key 'lr' at main.yaml:3:1 (first written at line 1)
 
 `lr: 0.1` … `lr: 0.5` in one mapping is a differently-trained run, not a preference.
 
-**`include:` is the one key a mapping may write more than once,** each pasted where
-it stands (architecture record 45). A base included first is overridden by the
-lines below it; a file included last overrides them:
+**A mapping's further includes are written under a name, `include-<name>:`,** each
+pasted where it stands (architecture record 45). A base included first is overridden
+by the lines below it; a file included last overrides them:
 
 ```yaml
-include: base.yaml            # pasted here: everything below overrides it
+include: base.yaml                     # pasted here: everything below overrides it
 lr: 0.3
-include: mine.settings.yaml   # pasted here: it overrides everything above
+include-settings: mine.settings.yaml   # pasted here: it overrides everything above
 ```
+
+The name after the hyphen is yours and means nothing to confluid; it only keeps the
+keys apart. A second plain `include:` is a repeated key and is refused. A key that
+merely starts with the word (`include_data`, `includes`) is an ordinary key: the
+hyphen is what names the directive, and no parameter name can hold one.
 
 One key with a list, `include: [a.yaml, b.yaml]`, still pastes both at that line. A `<<:` merge key
 overridden by a local key of the same name is *not* a duplicate; that is ordinary

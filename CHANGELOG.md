@@ -8,9 +8,11 @@ All notable changes to confluid are documented here. The format follows
 
 ### Changed
 
-- **A mapping may write `include:` more than once,** each pasted where it stands (architecture record 45): a base
-  included first, the mapping's own lines overriding it, and a file included last overriding them. Every other
-  repeated key is still refused; the Rust crate does the same.
+- **A mapping may hold several includes, each under a name:** `include-<name>:` (`include-settings:
+  mine.settings.yaml`) is an include like `include:`, pasted where it stands (architecture record 45): a base
+  included first, the mapping's own lines overriding it, and a file included last overriding them. No key is written
+  twice: a second plain `include:` is refused like any repeated key, naming the spelling to use. The Rust crate does
+  the same.
 
 ### Added
 - **`confluid.qualname(cls)`**: the dotted importable path of a class or a builder function; it needs no pydantic.
