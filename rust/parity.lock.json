@@ -231,10 +231,10 @@
       }
     },
     "confluid/src/loader.rs": {
-      "commit": "9f5b4f0e4ec281ecbb4a7034b14143b075406c89",
+      "commit": "524cf11e787a565697c391e1dab3d18b2116b16c",
       "python": {
         "confluid.loader": {
-          "code": "d5e458e0f4a8b534",
+          "code": "d31fd210900208d4",
           "file": "confluid/loader.py",
           "surface": {
             "confluid.loader:ConfluidLoader": "class ConfluidLoader(yaml.SafeLoader)",
@@ -246,7 +246,7 @@
         }
       },
       "rust": {
-        "confluid/src/loader.rs": "1e7b4a8316679752"
+        "confluid/src/loader.rs": "e8481fe5ea18a798"
       }
     },
     "confluid/src/merger.rs": {
@@ -413,15 +413,16 @@
       }
     },
     "confluid/src/resolver.rs": {
-      "commit": "66ccd20698d11beaabfa69a7f2dd6a21b0bbf00d",
+      "commit": "524cf11e787a565697c391e1dab3d18b2116b16c",
       "python": {
         "confluid.resolver": {
-          "code": "aaae87a71272374d",
+          "code": "cbba5b6b60a9adf7",
           "file": "confluid/resolver.py",
           "surface": {
             "confluid.resolver:Resolver": "class Resolver",
             "confluid.resolver:Resolver.__init__": "(self, context: Optional[Dict[str, Any]]=None, report: Optional[ConfigurationReport]=None) -> None",
             "confluid.resolver:Resolver.resolve": "(self, value: Any, local_context: Optional[Dict[str, Any]]=None) -> Any",
+            "confluid.resolver:fill_here": "(data: Any, file: Path) -> Any",
             "confluid.resolver:fold_reference_kwargs": "(document: Dict[str, Any]) -> None",
             "confluid.resolver:hoist_marker_placeholders": "(value: Any) -> Any",
             "confluid.resolver:parse_value": "(value: str) -> Any",
@@ -431,7 +432,7 @@
         }
       },
       "rust": {
-        "confluid/src/resolver.rs": "783b391060923a53"
+        "confluid/src/resolver.rs": "3367d221f70d1df2"
       }
     },
     "confluid/src/schema.rs": {
