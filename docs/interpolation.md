@@ -4,7 +4,7 @@
 
 ## `${...}` interpolation — env vars AND config keys
 
-A `${...}` placeholder in a string value is substituted at load time. The name decides the source:
+A `${...}` placeholder in a string value is substituted at load time. The name decides the source (`env`, `ref` and `here` are names confluid reads itself):
 
 - **Plain name → environment variable**: `${HOME}`, `${PORT:8080}` (with an optional `:default`).
 - **Dotted / bracketed name → another config key**, resolved against the config tree with the same path machinery `${ref:}` uses: `${train.dataset}`, `${items[0]}`, `${db.port:5432}`. An int-keyed table is addressable too (`${class_names.1}` on `{1: cat}` — int key first, digit-string key as the fallback), and a key holding a legal `null` resolves to `None` rather than leaving the literal text.
@@ -21,6 +21,30 @@ epochs:   "${train.epochs}"                                        # whole match
 A whole-string match (`"${train.epochs}"`) returns the value with its real type — a container too: `c: ${a.b}` naming a mapping yields that mapping with its own placeholders resolved (a container that reaches itself through the placeholder is a refused cycle). An embedded match substitutes `str(value)` (scalars only — a container stays the literal text). A path that walks INTO a marker (`${model.hidden}` where `model` is a `!class:` node) is refused with the same message `!ref:model.hidden` gets — a marker's kwargs are not addressable by interpolation; reference the whole object with `${ref:model}`. A `:default` on such a placeholder is an authored fallback and still applies. Local (sibling) keys win over global, mirroring `${ref:}`. On a miss the `:default` applies, else the literal `${...}` is left in place; an environment variable SET to the empty string is a hit — `${EMPTY}` is `""` and `${EMPTY}/x` is `/x`, matching the bare `$EMPTY` spelling. Interpolation is a single pass — text a substitution just produced is never re-scanned, so an env value that itself carries `$HOME` or `${...}`-shaped text arrives verbatim. For wiring a live object into another config slot, use `${ref:}` instead.
 
 Because the dispatch is on the name shape, every `${VAR}` means an environment variable — only names containing a `.` or `[` hit the config tree.
+
+### `${here}` — the folder of this file
+
+`${here}` is the folder of the file it is written in, and `${here:<path>}` a path from that folder, as an absolute
+path with its `..` steps taken. A folder of configs that name each other's data can then be moved, or copied to
+another machine, without a line of it changing:
+
+```yaml
+# /work/shop/graphs/flow.yaml
+source: ${here:../data/pictures}      # -> /work/shop/data/pictures
+out:    ${env:RUN_DIR,${here:runs}}   # a fallback may name it: /work/shop/graphs/runs
+notes:  ${here}                       # -> /work/shop/graphs
+```
+
+- **Each file names its own folder.** In a file pasted by `include:`, it is the included file's folder, not the
+  including one's.
+- **It is filled in where the file is read**, so `load(x, until="raw")` already carries the path — the one
+  placeholder that does not wait for pass 6, because a pasted document no longer says which file it came from.
+- **A value that was read from no file has no folder:** in a text or a dict handed to `load()`, and in a command
+  line override, it is refused. A text the call holds for a file (`texts=`, below) has that file's folder.
+- **The path is relative and written out.** An absolute path, or a placeholder in it, is refused.
+- `dump()` writes the value an object holds, so the absolute path, as for every placeholder.
+
+An environment variable called `here` is read as `${env:here}`.
 
 ### A fallback may read other placeholders
 
@@ -42,7 +66,8 @@ A fallback holding no `${` ends at its first `}`; a `${ref:...}` in a fallback i
 > **When it runs:** interpolation is pass 6, AFTER dotted-key expansion — a
 > `${a.b}` reads the expanded tree, the same answer the returned document gives —
 > applied by `load()` at every stage from `until="document"` on. The raw parse
-> (`load(x, until="raw")`) still carries the literal `${...}` placeholders.
+> (`load(x, until="raw")`) still carries the literal `${...}` placeholders,
+> `${here}` excepted.
 > Consequently a dotted write cannot land inside a substituted value:
 > `use: ${a.b}` plus `use.k: 5` is refused (value substitution is not sharing) —
 > to tune one shared object through a second name, write `use: ${ref:a.b}`; the

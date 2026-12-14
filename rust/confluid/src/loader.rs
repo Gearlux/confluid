@@ -26,7 +26,8 @@ use crate::keys::{
 use crate::merger::{deep_merge, document_copy, expand_dotted_keys};
 use crate::packages::{is_package_reference, resolve_package_reference};
 use crate::resolver::{
-    fold_reference_kwargs, hoist_marker_placeholders, parse_value, split_inline_pairs, Resolver,
+    fill_here, fold_reference_kwargs, hoist_marker_placeholders, parse_value, split_inline_pairs,
+    Resolver,
 };
 use crate::scopes::{
     extract_scope_aliases, normalize_active, parse_default_scopes, parse_scope_arg,
@@ -1800,6 +1801,7 @@ fn load_config_file(
 
     if let Some(held) = held_text_for(&canon_path) {
         let mut parsed = parse_confluid_yaml(&held, Some(canon_path.display().to_string()))?;
+        fill_here(&mut parsed, &canon_path)?;
         return import_and_include(&mut parsed, &canon_path, &next_chain);
     }
 
@@ -1855,6 +1857,7 @@ fn load_config_file(
     })?;
 
     let mut parsed = parse_confluid_yaml(&text, Some(canon_path.display().to_string()))?;
+    fill_here(&mut parsed, &canon_path)?;
     import_and_include(&mut parsed, &canon_path, &next_chain)
 }
 

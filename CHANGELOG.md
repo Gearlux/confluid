@@ -15,6 +15,10 @@ All notable changes to confluid are documented here. The format follows
   the same.
 
 ### Added
+- **`${here}` and `${here:<path>}`**: the folder of the file the placeholder is written in, and a path from it, so a
+  folder of configs that name each other's data can be moved. In an included file it is that file's folder; a value
+  read from no file is refused (architecture record 46, `docs/interpolation.md`). `${here}` no longer reads an
+  environment variable called `here`: that is `${env:here}`. The Rust crate does the same.
 - **`confluid.qualname(cls)`**: the dotted importable path of a class or a builder function; it needs no pydantic.
 
 - **Native Rust implementation (`rust/confluid` and `rust/confluid-macros`)** with full YAML, scope, interpolation,

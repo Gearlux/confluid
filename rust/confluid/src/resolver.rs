@@ -3,6 +3,7 @@
 //! quoted marker-string refusal, and plain `parse_value`.
 
 use std::collections::HashSet;
+use std::path::{Component, Path};
 use std::sync::{Arc, Mutex};
 
 use loggair::get_logger;
@@ -27,6 +28,8 @@ pub const STRING_MARKERS_ALL: &[&str; 6] = &[
 
 const ENV_RESOLVERS: &[&str] = &["env", "oc.env"];
 const MARKER_RESOLVERS: &[&str] = &["ref", "clone"];
+/// `${here}` / `${here:../data}`: the folder of the file it is written in, and a path from it (§46).
+const HERE_RESOLVER: &str = "here";
 
 /// Parsed path segment in Confluid's structural path grammar.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -130,6 +133,97 @@ pub(crate) fn whole_placeholder(value: &str) -> Option<Placeholder> {
     } else {
         None
     }
+}
+
+/// Fill in every `${here}` / `${here:<path>}` of the parsed document of `file`, before its includes are pasted (§46).
+/// Keys are left alone, as interpolation leaves them.
+pub(crate) fn fill_here(data: &mut Value, file: &Path) -> Result<(), ConfluidError> {
+    match data {
+        Value::Str(text) => {
+            if text.contains("${here") {
+                let parts: Result<Vec<String>, ConfluidError> =
+                    text.split("$$").map(|part| here_in(part, file)).collect();
+                *text = parts?.join("$$"); // `$$` is the literal-`$` escape, as in pass 6
+            }
+        }
+        Value::Seq(items) => {
+            for item in items {
+                fill_here(item, file)?;
+            }
+        }
+        Value::Map(map) => {
+            for value in map.values_mut() {
+                fill_here(value, file)?;
+            }
+        }
+        Value::Target(target) => {
+            let mut marker = target.write().unwrap_or_else(|e| e.into_inner());
+            for value in marker.kwargs.values_mut() {
+                fill_here(value, file)?;
+            }
+        }
+        Value::Reference(reference) => {
+            for value in reference.kwargs.values_mut() {
+                fill_here(value, file)?;
+            }
+        }
+        Value::Scope(block) => fill_here(&mut block.contents, file)?,
+        _ => {}
+    }
+    Ok(())
+}
+
+fn here_in(text: &str, file: &Path) -> Result<String, ConfluidError> {
+    let mut out = String::with_capacity(text.len());
+    let mut last = 0usize;
+    for found in find_placeholders(text) {
+        let written = &text[found.start..found.end];
+        let filled = if found.name == HERE_RESOLVER {
+            here_path(written, found.arg.as_deref(), file)?
+        } else {
+            match found.arg.as_deref().filter(|arg| arg.contains("${here")) {
+                // a fallback: ${env:OUT,${here:out}}
+                Some(arg) => format!("${{{}:{}}}", found.name, here_in(arg, file)?),
+                None => continue,
+            }
+        };
+        out.push_str(&text[last..found.start]);
+        out.push_str(&filled);
+        last = found.end;
+    }
+    out.push_str(&text[last..]);
+    Ok(out)
+}
+
+/// The absolute path one `${here…}` names; a `$` of the folder's own name is escaped, since pass 6 reads this text.
+fn here_path(written: &str, arg: Option<&str>, file: &Path) -> Result<String, ConfluidError> {
+    let path = arg.unwrap_or("").trim();
+    let nested = path.contains("${");
+    if nested || Path::new(path).is_absolute() {
+        let what = if nested {
+            "another placeholder"
+        } else {
+            "an absolute path"
+        };
+        return Err(ConfluidError::config(
+            format!(
+                "{written} takes a path from the file's own folder, written out — not {what} (in {})",
+                file.display()
+            ),
+            None,
+        ));
+    }
+    let mut folder = file.parent().unwrap_or(file).to_path_buf();
+    for part in Path::new(path).components() {
+        match part {
+            Component::ParentDir => {
+                folder.pop();
+            }
+            Component::Normal(name) => folder.push(name),
+            _ => {}
+        }
+    }
+    Ok(folder.display().to_string().replace('$', "$$"))
 }
 
 /// Split inline `Target(a=1, b=2)` argument list into `(key, raw_value)` pairs.
@@ -937,6 +1031,15 @@ impl Resolver {
         default_val: Option<&str>,
         local_context: Option<&Value>,
     ) -> Result<(Value, bool), ConfluidError> {
+        if name == HERE_RESOLVER {
+            let arg = default_val.map(|arg| format!(":{arg}")).unwrap_or_default();
+            return Err(ConfluidError::config(
+                format!(
+                    "${{{name}{arg}}} names the folder of the file it is written in, and this value was read from no file — write the path out, or load the file by its path"
+                ),
+                None,
+            ));
+        }
         if ENV_RESOLVERS.contains(&name) {
             let arg = default_val.unwrap_or("");
             let (var, has_comma, fallback) = match arg.split_once(',') {

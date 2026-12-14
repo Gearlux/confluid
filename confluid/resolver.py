@@ -28,6 +28,7 @@ it never reaches a constructor as literal text.
 
 import os
 import re
+from pathlib import Path
 from typing import Any, Callable, Dict, FrozenSet, List, NamedTuple, Optional, Set, Tuple, Union
 
 import yaml
@@ -142,6 +143,11 @@ _ENV_RESOLVERS: FrozenSet[str] = frozenset({"env", "oc.env"})
 #: where it is REFUSED with a message — otherwise it would fall through to ordinary
 #: placeholder resolution and survive as a literal string.
 _MARKER_RESOLVERS: FrozenSet[str] = frozenset({"ref", "clone"})
+
+#: ``${here}`` / ``${here:../data}`` — the folder of the file the placeholder is WRITTEN in, and a path from it.
+#: Filled in where that file is read (:func:`fill_here`), since an included document no longer says which file it
+#: came from once it is pasted: one left over at pass 6 was never in a file, and is refused.
+_HERE_RESOLVER = "here"
 
 # The ONE ``Target(...)`` call grammar — a target name (dotted paths and the
 # ``@axis=value`` / ``$key`` selector characters included; all legal YAML
@@ -588,6 +594,61 @@ def fold_reference_kwargs(document: Dict[str, Any]) -> None:
     walk(document, document)
 
 
+def fill_here(data: Any, file: Path) -> Any:
+    """Every ``${here}`` / ``${here:<path>}`` in the PARSED document of ``file`` as the absolute path it names: the
+    folder ``file`` lies in, and a path from it (``..`` steps taken).
+
+    Run on one file's own document, before its includes are pasted in, so each file's placeholder names that file's
+    folder. Containers and markers are filled in place. Keys are left alone, as interpolation leaves them.
+    """
+    from confluid.fluid import Fluid, ScopeBlock
+
+    if isinstance(data, str):
+        return _here_filled(data, file) if "${here" in data else data
+    if isinstance(data, dict):
+        for key, value in data.items():
+            data[key] = fill_here(value, file)
+    elif isinstance(data, list):
+        data[:] = [fill_here(item, file) for item in data]
+    elif isinstance(data, ScopeBlock):
+        data.contents = fill_here(data.contents, file)
+    elif isinstance(data, Fluid):
+        fill_here(data.kwargs, file)
+    return data
+
+
+def _here_filled(text: str, file: Path) -> str:
+    """One string of :func:`fill_here`. ``$$`` is the literal-``$`` escape, as in pass 6, which reads the result."""
+    return "$$".join(_here_in(part, file) for part in text.split("$$"))
+
+
+def _here_in(text: str, file: Path) -> str:
+    parts: List[str] = []
+    last = 0
+    for found in _placeholders(text):
+        written = text[found.start : found.end]
+        if found.name == _HERE_RESOLVER:
+            filled = _here_path(written, found.arg, file)
+        elif found.arg is not None and "${here" in found.arg:  # a fallback: ${env:OUT,${here:out}}
+            filled = f"${{{found.name}:{_here_in(found.arg, file)}}}"
+        else:
+            continue
+        parts += [text[last : found.start], filled]
+        last = found.end
+    return "".join([*parts, text[last:]])
+
+
+def _here_path(written: str, arg: Optional[str], file: Path) -> str:
+    """The absolute path one ``${here…}`` names. A ``$`` of the folder's own name is escaped: pass 6 reads this text."""
+    path = (arg or "").strip()
+    if "${" in path or os.path.isabs(path):
+        raise ConfigurationError(
+            f"{written} takes a path from the file's own folder, written out — not "
+            f"{'another placeholder' if '${' in path else 'an absolute path'} (in {file})"
+        )
+    return os.path.normpath(os.path.join(file.parent, path)).replace("$", "$$")
+
+
 class Resolver:
     """Resolves references (!ref), environment variables (${ENV} / bare $VAR), and deep keys."""
 
@@ -948,6 +1009,11 @@ class Resolver:
         variable name rather than a default. This is the explicit spelling that
         works regardless of what a bare ``${NAME}`` is later taken to mean.
         """
+        if name == _HERE_RESOLVER:
+            raise ConfigurationError(
+                f"${{{name}{'' if default_val is None else ':' + default_val}}} names the folder of the file it is "
+                f"written in, and this value was read from no file — write the path out, or load the file by its path"
+            )
         if name in _ENV_RESOLVERS:
             arg = default_val or ""
             var, _, fallback = arg.partition(",")

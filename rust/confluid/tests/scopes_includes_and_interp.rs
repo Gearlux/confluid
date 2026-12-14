@@ -214,3 +214,52 @@ bare_env: "$CF_TEST_ROOT/raw"
         "echo $HOME and ${train.dataset}"
     );
 }
+
+/// `${here}` is the folder of the file it is written in (docs/architecture.md §46, `tests/test_here.py`).
+#[test]
+fn here_is_the_folder_of_the_file_it_is_written_in() {
+    let _env = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = std::env::temp_dir().join(format!("confluid_here_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(dir.join("shared")).unwrap();
+    fs::create_dir_all(dir.join("my$SHOP")).unwrap();
+    let dir = fs::canonicalize(dir).unwrap(); // a file is read by its real path, symlinks followed
+    fs::write(dir.join("shared/part.yaml"), "part: ${here:x}\n").unwrap();
+    let file = dir.join("my$SHOP/flow.yaml");
+    fs::write(
+        &file,
+        "include: ../shared/part.yaml\non: !scope:debug\n  own: ${here}\n\
+         up: ${here:../data/x}/y\nout: ${env:CONFLUID_HERE_UNSET,${here:../runs}}\n",
+    )
+    .unwrap();
+    let at = |path: &str| dir.join(path).display().to_string().replace('$', "$$");
+
+    let raw = load_with(
+        file.clone(),
+        &LoadOptions::default().until(Stage::Raw).scopes(["debug"]),
+    )
+    .unwrap();
+    assert_eq!(raw.get_typed::<String>("up").unwrap(), at("data/x/y"));
+
+    let doc = load_with(
+        file.clone(),
+        &LoadOptions::default()
+            .until(Stage::Document)
+            .scopes(["debug"]),
+    )
+    .unwrap();
+    assert_eq!(doc.get_typed::<String>("part").unwrap(), at("shared/x"));
+    assert_eq!(doc.get_typed::<String>("own").unwrap(), at("my$SHOP"));
+    assert_eq!(doc.get_typed::<String>("up").unwrap(), at("data/x/y"));
+    assert_eq!(doc.get_typed::<String>("out").unwrap(), at("runs"));
+
+    fs::write(&file, "a: ${here:/abs}\n").unwrap();
+    let refused = load(file).unwrap_err().to_string();
+    assert!(
+        refused.contains("takes a path from the file's own folder"),
+        "{refused}"
+    );
+    let refused = load("a: ${here:x}\n").unwrap_err().to_string();
+    assert!(refused.contains("read from no file"), "{refused}");
+    let _ = fs::remove_dir_all(&dir);
+}

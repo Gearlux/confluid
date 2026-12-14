@@ -45,6 +45,7 @@ from confluid.resolver import (
     _TARGET_CALL_RE,
     Resolver,
     _split_inline_pairs,
+    fill_here,
     fold_reference_kwargs,
     hoist_marker_placeholders,
     parse_value,
@@ -954,7 +955,7 @@ def _load_config_file(
         # file need not exist. Parsed as a stream carrying the REAL path as its name — exactly what
         # ``open(path)`` hands PyYAML — so every marker's ``file:line:col`` names the real file.
         data = yaml.load(_HeldStream(text, str(path)), Loader=ConfluidLoader) or {}
-        return cast(Dict[str, Any], _import_and_include(data, path, _included))
+        return cast(Dict[str, Any], _import_and_include(fill_here(data, path), path, _included))
 
     if path.is_dir():
         # `open()` on a directory raised a raw IsADirectoryError from deep inside the
@@ -976,7 +977,7 @@ def _load_config_file(
     except UnicodeDecodeError as exc:
         raise ConfigurationError(f"{path}: not a UTF-8 text file ({exc.reason} at byte {exc.start})") from exc
 
-    return cast(Dict[str, Any], _import_and_include(data, path, _included))
+    return cast(Dict[str, Any], _import_and_include(fill_here(data, path), path, _included))
 
 
 def _import_and_include(data: Any, base_path: Path, _included: "Dict[Path, None]") -> Any:

@@ -62,7 +62,7 @@ Each is a record of `docs/architecture.md`, by number.
   is structural · §22 the cascade knob's three settings.
 - Loading: §20 `load()` is the one door · §21 expansion runs before interpolation · §7 interpolation burns in · §31 a
   placeholder's fallback is author text · §25 held texts · §33 `pkg://` configs · §27 malformed key shapes are refused
-  at parse time.
+  at parse time · §46 `${here}` is the folder of the file it is written in.
 - Scopes and includes: §1 an activation that matches nothing is an error · §17 includes and scopes settle by
   alternating.
 - Markers and construction: §2 `flow()` finishes the object · §5 deferral withholds construction, not configuration ·
@@ -281,6 +281,9 @@ Each is a record of `docs/architecture.md`, by number.
   path. Bare `$IDENT` is env-only; `$$` is a literal `$`, collapsed once at the document → objects boundary (§7).
 - **A placeholder's fallback is author text, read only on a miss;** `resolver._scan_placeholder` is the one scanner,
   never a regex (§31, `tests/test_placeholder_fallbacks.py`).
+- **`${here}` is filled in per file, where the file is parsed** (`resolver.fill_here`, from `loader._load_config_file`
+  alone) — never at pass 6, where a pasted include no longer says which file it came from; one left at pass 6 is
+  refused (§46, `tests/test_here.py`).
 - **Interpolation is pass 6, after expansion, single-pass, and burns in.** Never reorder the passes or add a second
   one; a late-bound slot uses `!ref:` (§7, §21, `tests/test_resolver.py`).
 

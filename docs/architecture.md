@@ -2813,3 +2813,32 @@ starts with `include` would have read such a setting as a file to paste.
 **What you may change.** Nothing about which keys match: widening the rule past the hyphen turns settings into
 directives, and a repeated ordinary key stays a lost value.
 
+## 46. `${here}` is the folder of the file it is written in
+
+**Context.** A config that names data lying beside it had to name it absolutely: a relative path in a value is read
+from the working directory, and no placeholder gave the file's own folder. A folder of such configs could not be
+moved. rederai's workspaces are one: dataset graphs that read each other, run as files by recordstream in a process of
+its own, so whatever names the folder has to be in the file and need nothing set around it.
+
+**Decision.** `${here}` is the folder of the file the placeholder is written in; `${here:<path>}` is a path from it,
+joined and normalized. `resolver.fill_here` fills both in on a file's parsed document, called from
+`loader._load_config_file` before the file's includes are pasted in. The Rust crate does the same (`resolver.rs`,
+`loader.rs`).
+
+**Why at the read and not at pass 6.** An include is pasted into the document that names it, and the pasted values
+carry no file. At pass 6 every `${here}` would be the top document's folder, or a file would have to be carried on
+each string. This is the reason an activated block's `include:` is anchored while its file is known
+(`_anchor_deferred_include`). It is not a second interpolation pass: it fills one name, before anything is merged.
+
+**Consequences.**
+
+- `load(x, until="raw")` carries the path, not the placeholder. An editor that writes a document back edits the
+  file's text, as it must for its remarks.
+- A value read from no file is refused at pass 6. Taking the working directory, as a relative `include:` in a text
+  does, would name a folder the author never meant.
+- `dump()` writes the absolute path (§7, interpolation burns in). Whoever writes a file that is to move writes the
+  placeholder itself.
+- A `$` in the folder's name is written `$$`, since pass 6 still reads the text.
+
+**What you may change.** The message's words. Not: filling it in later than the file's own read, or a default folder
+for a value with no file. Pins: `tests/test_here.py`, `rust/confluid/tests/scopes_includes_and_interp.rs`.
