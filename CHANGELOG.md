@@ -15,6 +15,8 @@ All notable changes to confluid are documented here. The format follows
   the same.
 
 ### Added
+- **The wheel on PyPI tells a coding agent how to use confluid.** It carries the README and the docs pages as an agent
+  skill, at `confluid/.agents/skills/confluid/` in the installed package.
 - **`${here}` and `${here:<path>}`**: the folder of the file the placeholder is written in, and a path from it, so a
   folder of configs that name each other's data can be moved. In an included file it is that file's folder; a value
   read from no file is refused (architecture record 46, `docs/interpolation.md`). `${here}` no longer reads an
