@@ -93,7 +93,7 @@ def test_override_flag_controls_existing_env(tmp_path: Path, monkeypatch: pytest
 
 def test_not_reexported_from_top_level() -> None:
     """``load_workspace_env`` is deliberately NOT on the curated top-level
-    surface (2026-07 API pruning) — import it from ``confluid.env``."""
+    surface (API pruning) — import it from ``confluid.env``."""
     import confluid
 
     assert "load_workspace_env" not in confluid.__all__
@@ -110,7 +110,7 @@ def test_default_start_uses_cwd(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
 
 def test_missing_dotenv_raises_an_import_error_naming_the_extra() -> None:
-    """``python-dotenv`` is the optional ``confluid[env]`` extra (2026-08-11).
+    """``python-dotenv`` is the optional ``confluid[env]`` extra.
 
     Importing ``confluid`` — and even ``confluid.env`` — must work without it;
     only the CALL raises, and the message must name the extra. Simulated exactly
@@ -149,7 +149,7 @@ except ImportError as exc:
 
 
 def test_a_require_paths_only_key_is_validated(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """PA29 (review 2026-08-19) — a key listed in require_paths but not in require was
+    """PA29 — a key listed in require_paths but not in require was
     never checked: neither for presence nor for existence."""
     from confluid.env import WorkspaceEnvError
 

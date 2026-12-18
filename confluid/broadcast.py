@@ -217,11 +217,10 @@ def _cache_key(target: Any) -> Any:
     share it whenever they are defined in the same scope (a class factory, a
     plugin loader building classes in a loop, a decorator that rebuilds a class,
     a parametrised test fixture). The registry already knows this — see
-    ``registry._claim_key``, which suffixes ``~2`` for exactly this case — but
-    the introspection caches keyed on the raw name until 2026-08-11 and so
-    served one class's accept-list to its same-named sibling: the second class
-    was built on its defaults and had the FIRST one's key ``setattr``-ed onto it,
-    silently. Pinned by ``tests/test_duplicate_names.py::
+    ``registry._claim_key``, which suffixes ``~2`` for exactly this case — and
+    a cache keyed on the raw name would serve one class's accept-list to its
+    same-named sibling: the second class would be built on its defaults and get
+    the FIRST one's key ``setattr``-ed onto it, silently. Pinned by ``tests/test_duplicate_names.py::
     test_same_qualname_classes_do_not_share_an_accept_list``.
 
     Classes, functions and strings are all hashable, so the target itself is the
@@ -248,8 +247,7 @@ def _dotted_name(target: Any) -> str:
     return f"{getattr(target, '__module__', '?')}.{qualname}"
 
 
-#: Per-pass memo for :func:`_same_target`, the ONE uncached introspection helper
-#: until 2026-08-11. It is asked once per (view entry × marker) — 113,000 times
+#: Per-pass memo for :func:`_same_target`. It is asked once per (view entry × marker) — 113,000 times
 #: for a 2,500-marker tree, 50,002 of which reached ``resolve_class`` — and it is
 #: a pure function of its two arguments within a pass. Measured: 9.5 % of
 #: ``load()`` on ``examples/performance.py``.
@@ -359,7 +357,7 @@ _SETTABLE_KINDS: FrozenSet[str] = frozenset({"positional_only", "keyword", "clas
 _DECLARED_KINDS: FrozenSet[str] = _SETTABLE_KINDS
 
 
-# The one MISS sentinel for atomic per-pass cache reads (X4, review 2026-08-13): a
+# The one MISS sentinel for atomic per-pass cache reads (X4): a
 # concurrent pass's entry `clear_pass_caches()` may land between an `in` check and
 # the indexed read, so a cached answer is read with ONE `.get()` — never two steps.
 # A sentinel, not None: an accept-list of None is a real cached answer
@@ -457,12 +455,11 @@ def _get_param_kinds(cls_or_name: Any) -> Dict[str, Optional[str]]:
     slot's annotation says it expects a dict/list) or left to recurse as
     a config sub-block (the default for un-annotated/scalar-shaped slots).
 
-    A projection over the ONE :func:`introspect.slots` enumeration — it was the
-    surviving hand-rolled signature walk after the 2026-08-12 consolidation, and
-    the walk was BLIND to body slots: a class declaring ``self.transforms:
-    list[Any] = [...]`` answered ``{}``, so an addressed ``transforms: [...]``
-    block was refused as a value on the load path while ``configure()`` applied
-    it. An ANNOTATED body slot now classifies exactly like the equivalent ctor
+    A projection over the ONE :func:`introspect.slots` enumeration, so it sees
+    body slots: a hand-rolled signature walk is BLIND to them — a class declaring
+    ``self.transforms: list[Any] = [...]`` would answer ``{}``, and an addressed
+    ``transforms: [...]`` block would be refused as a value on the load path while
+    ``configure()`` applied it. An ANNOTATED body slot classifies exactly like the equivalent ctor
     param (the two declaration halves of the class-design convention behave
     alike); an unannotated one stays ``None`` (``Slot.annotation`` is ``Any``),
     so the routing/block reading is unchanged for it.
@@ -705,15 +702,15 @@ _ASSIGNABLE_SLOT_TYPES = (dict, list, tuple, set, frozenset, str, bytes, int, fl
 def dict_at_slot_kind(existing: Any) -> Literal["marker", "configurable", "assign", "opaque"]:
     """What a mapping addressed at a slot MEANS, decided by what the slot HOLDS — the ONE classifier.
 
-    Both paths dispatch on this (review 2026-08-13, C1/C1b — the load path used to have
-    only two of the four arms and assigned the raw dict over live children):
+    Both paths dispatch on this (C1/C1b — with only two of the four arms the load path
+    would assign the raw dict over live children):
 
     * ``"marker"``       — a ``Target`` (``PartialClass`` included): TUNE it (``tune_marker``);
     * ``"configurable"`` — a live ``@configurable`` instance: walk INTO it and set fields;
     * ``"assign"``       — plain data (dict/list/scalar) or nothing: the mapping IS the value;
     * ``"opaque"``       — any other live object (a non-configurable instance, an
       unresolved ``Reference``): a located ``ConfigurationError`` — the user
-      decision of 2026-08-13 is to REFUSE, never to silently replace an object with a dict.
+      decision is to REFUSE, never to silently replace an object with a dict.
 
     Reads the CLASS mark, never a property — and callers hand it ``vars(obj).get(key)``,
     so no getter ever runs.
@@ -756,11 +753,10 @@ def tune_marker(existing: Fluid, mapping: Dict[str, Any]) -> Fluid:
     for key, value in mapping.items():
         held = merged.get(key)
         # A mapping meant for a slot that itself holds a MARKER tunes that marker too —
-        # `root: {child: {child: {lr: 0.5}}}` used to REPLACE the second-level marker with
-        # the plain dict `{lr: 0.5}` (single-level merge), so the load path built
-        # `root.child.child` as a dict and only the old live walker got it right (F8,
-        # 2026-08-17). Recursion is marker-only: a plain dict at a plain-dict slot still
-        # replaces, as the dict-at-slot dispatch says.
+        # A single-level merge would REPLACE the second-level marker of
+        # `root: {child: {child: {lr: 0.5}}}` with the plain dict `{lr: 0.5}`, and the load
+        # path would build `root.child.child` as a dict (F8). Recursion is marker-only: a
+        # plain dict at a plain-dict slot still replaces, as the dict-at-slot dispatch says.
         merged[key] = tune_marker(held, value) if isinstance(held, Target) and isinstance(value, dict) else value
     tuned.kwargs = merged
     return tuned
@@ -792,7 +788,7 @@ def _stamp_block_positions(tuned: Fluid, block: Dict[str, Any], keys_before: Fro
 def _merge_routing(out: "_View", key: str, block: Dict[str, Any]) -> None:
     """Hoist a routing block — ``'**'`` floats (BARE), anything else one-level (STRICT).
 
-    D1-adjudicated (2026-08-08): an existing entry at ``key`` is merged ONLY
+    D1-adjudicated: an existing entry at ``key`` is merged ONLY
     when it is itself routing — the ``'**'`` rider, or a STRICT block; any
     other previous value (an EXACT slot value, an own-kwarg dict) is REPLACED,
     last-write-wins. The old marker-path variant merged unconditionally,
@@ -852,7 +848,7 @@ def _cascade_scalar_positions(view: Dict[str, Any]) -> Dict[str, int]:
     """Document position of every scalar a CASCADE could deliver — the ONE candidate set.
 
     Both ordering verdicts read this: the engine's late-keys stamp
-    (:func:`_late_bare_keys_per_slot`) and the configure() scan's beaten set
+    (:func:`_late_bare_keys_per_slot`) and the pass-7 scan's beaten set
     (``_scan_view``'s ``_bare_before``). A BARE top-level key sits at its own
     index; a ``'**'`` rider's scalar contents sit at the RIDER's index — the
     rider is the delivery vehicle, so its position is where its contents
@@ -867,7 +863,7 @@ def _cascade_scalar_positions(view: Dict[str, Any]) -> Dict[str, int]:
     side kept non-dict keys of any scope and skipped every dict entry
     including the rider), so the rider × slot-mapping contest was
     position-INSENSITIVE on both paths with OPPOSITE winners — the D7
-    adjudication (2026-08-10, ``docs/architecture.md`` record 8).
+    adjudication (``docs/architecture.md`` record 8).
     """
     out: Dict[str, int] = {}
     for i, (k, v) in enumerate(view.items()):
@@ -922,7 +918,7 @@ def _splice_kwargs_at_slot(
     order. When ``self_key`` is not in ``parent_context`` (top-level call,
     or identity match failed), kwargs are appended at the end.
 
-    This is where the scoping semantics flip (2026-07): the returned view is
+    This is where the scoping semantics flip: the returned view is
     a :class:`_View` whose tags decide what descendants may consume —
 
     * inherited ``STRICT`` entries (and ``'*'`` glob blocks) from
@@ -970,7 +966,7 @@ def _splice_kwargs_at_slot(
             # wins" dropped a same-named child slot (`child:` inside `child:`), so a
             # third-level marker had no slot in its parent view, its own kwargs were
             # appended AFTER every root key, and a later bare key could not beat them:
-            # `lr: 0.9` reached depths 1 and 2 and not 3 (F7, 2026-08-17).
+            # `lr: 0.9` reached depths 1 and 2 and not 3 (F7).
             return False
         if isinstance(kv, Reference):
             return True
@@ -1039,8 +1035,8 @@ def _splice_kwargs_at_slot(
             if seen_self:
                 # The parent's entry sits LATER than the wrapper's shield value:
                 # document order decides, last spec wins, no shield exemption
-                # (user ruling 2026-08-20 — BC12: a bare `lr: 9.0` written after
-                # the wrapper was silently swallowed and reported unused). Pop
+                # (user ruling — BC12: a bare `lr: 9.0` written after the wrapper
+                # must not be silently swallowed and reported unused). Pop
                 # first — the ONE write path keeps an existing key's position,
                 # and this entry must re-anchor at its own, later one.
                 out.pop(k, None)
@@ -1085,7 +1081,7 @@ def refuse_if_undeclared(target: Any, key: str, node: Any = None) -> None:
 
     The opt-in complement of the permissive default. Confluid absorbs an unknown
     ADDRESSED key as a post-init attribute — ``engine._apply_post_init_attrs`` IS
-    the post-construction toggle mechanism — and since 2026-08-12 it warns while
+    the post-construction toggle mechanism — and it warns while
     doing so. A class marked ``@configurable(strict_attrs=True)`` closes that
     surface: the same key raises instead.
 
@@ -1116,9 +1112,9 @@ def refuse_if_variadic_name(target: Any, key: str, node: Any = None) -> None:
     """Raise when an ADDRESSED ``key`` names a ``*args`` parameter of ``target``.
 
     Such a key can never reach the parameter — a variadic is positional-only by
-    construction, and a confluid marker carries keyword arguments alone. Until
-    2026-08-12 it was silently accepted as a post-init ATTRIBUTE instead: the
-    constructor never saw it, and ``obj.loaders`` held a value the object ignored.
+    construction, and a confluid marker carries keyword arguments alone. Accepted
+    as a post-init ATTRIBUTE instead, it would never reach the constructor, and
+    ``obj.loaders`` would hold a value the object ignores.
 
     Hydra refuses the identical spelling (measured, 1.3.5: ``loaders: [...]`` on a
     ``*loaders`` target raises ``InstantiationException``) and offers ``_args_`` as
@@ -1276,7 +1272,9 @@ def _settability_target(target: Any) -> Any:
     This is the ONE marker-target normalizer — every "turn ``marker.target``
     into the thing to introspect" site goes through it (the public predicates,
     :func:`merge_bare_pool_into_kwargs`, :func:`_receiver_for_target`, the
-    engine's nested-marker cascade, ``configurator._tune_deferred``). The idiom
+    engine's nested-marker cascade ``engine._resolve_kwarg_value``, which also
+    tunes ``configure()``'s deferred slots, as ``configure()`` settles through
+    pass 7). The idiom
     used to be inlined six ways, and five of the copies degraded a function
     OBJECT target to ``None`` (``resolve_class`` is string/type-only), so a
     ``PartialClass(builder_fn, …)`` slot bypassed the NoBroadcast opt-outs on the
@@ -1394,7 +1392,7 @@ def _receiver_for_target(cls_name: str, own_kwargs: Dict[str, Any], target: Any 
         # No `name` kwarg on the marker: the instance the ctor builds will carry the
         # DEFAULT — which is what configure() matches against (the live attr). Read
         # the same default here so an instance-name block gives ONE answer on both
-        # paths (CD19, review 2026-08-19). Non-str defaults (None, a sentinel) opt out.
+        # paths (CD19). Non-str defaults (None, a sentinel) opt out.
         default_cls = _settability_target(target or cls_name or None)
         if default_cls is not None:
             default_name = next((s.default for s in slots(default_cls) if s.name == "name"), None)
@@ -1441,9 +1439,9 @@ def _receiver_for_target(cls_name: str, own_kwargs: Dict[str, Any], target: Any 
     def _dict_slot(k: str, delivery: _Delivery) -> bool:
         # A dict at a key the receiver DECLARES is a slot value — on the
         # ADDRESSED delivery unconditionally, and on the glob deliveries
-        # since the D5 adjudication (2026-08-09: all four cells of the
-        # rider×shape matrix apply; `'**.optimizer.lr': 0.01` used to tune the
-        # slot under configure() and silently no-op under load()). A glob
+        # per the D5 adjudication (all four cells of the rider×shape matrix
+        # apply, so `'**.optimizer.lr': 0.01` tunes the slot under configure()
+        # and under load() alike). A glob
         # delivery is a cascade form, so it respects the NoBroadcast opt-outs
         # exactly like a bare key; an undeclared key stays routing.
         if acceptable is None or k not in acceptable:
@@ -1685,7 +1683,7 @@ def _scan_view(
         # hold the marker itself, or a LIST / dict of markers the receiver sits in
         # (`items: [!class:T, !class:T]`): an element has no key of its own, and without
         # this it had no slot either — its own kwargs were appended after every root key
-        # and a later block or bare key could never beat them (F10, 2026-08-17).
+        # and a later block or bare key could never beat them (F10).
         if self_obj is not None and not self_unrolled:
             # With the slot key known (every descent from a marker's kwargs passes it) the
             # match is the key — no identity search over container values per entry, which
@@ -1699,7 +1697,7 @@ def _scan_view(
                     continue
                 # The receiver's slot key is here but the VALUE is not the receiver: a same-named
                 # entry displaced it in this view (an instance-name block `middle:` for the marker
-                # sitting at the attribute `middle` — F11, 2026-08-17). The own kwargs unrolled at
+                # sitting at the attribute `middle` — F11). The own kwargs unrolled at
                 # THIS position; the entry itself is now processed like any other, so the block
                 # that displaced the marker is matched by name and, sitting at the same position,
                 # is the later spec.
@@ -1733,10 +1731,10 @@ def _scan_view(
         ):
             # A BARE mapping whose key names a slot that holds a MARKER — and is NOT
             # that node's instance name (then it is an instance-name block, a documented
-            # delivery) — is ambiguous (user ruling 2026-08-20, review 2026-08-19 BC13):
+            # delivery) — is ambiguous (user ruling, BC13):
             # set an attribute on the node (`c.optimizer.x: 1`), or replace the slot
             # with a marker of your own (`c.optimizer: !class:...`). Refused, never
-            # guessed — it used to be dropped as `unused` AND still moved the marker's
+            # guessed — dropping it as `unused` would still move the marker's
             # own kwargs to its line.
             owner = f"{self_key}." if self_key else "<owner>."
             raise ConfigurationError(
@@ -1812,7 +1810,7 @@ class _MergeSink:
     ) -> None:
         if _trace_on:  # per-KEY site — see the log-gate block
             logger.trace(f"broadcast: {key!r} -> {self.cls_name} ({origin}, slot value)")
-        # C1 (review 2026-08-13): a mapping delivered at a slot whose merged value is
+        # C1: a mapping delivered at a slot whose merged value is
         # already a MARKER (the receiver's own kwarg — a nested ``_target_:``) TUNES
         # that marker instead of replacing it; the nested child then BUILDS with the
         # merged kwargs. Value-state dispatch — not a new key/scope gate (those stay in
@@ -1822,9 +1820,9 @@ class _MergeSink:
             # The block's position is kept PER KEY it writes, at every depth — the stamp
             # a top-level dotted line carries (BC4) — so each tuned key beats exactly
             # the cascade keys the block out-positioned, and nothing else is cut off
-            # (review 2026-08-22 BC1: the per-SLOT verdict below protected one level only,
-            # so a grandchild the block tuned lost to an earlier bare key, while the
-            # middle node it never set lost that bare key altogether).
+            # (BC1: the per-SLOT verdict below protects one level only, so a grandchild
+            # the block tuned would lose to an earlier bare key, while the middle node it
+            # never set would lose that bare key altogether).
             tuned = tune_marker(prev, block)
             _stamp_block_positions(tuned, block, keys_before)
             self.merged.set(key, tuned, _KeyScope.EXACT)
@@ -1888,7 +1886,7 @@ def _prepare_kwargs(
     There is no "explicit kwargs > broadcast" priority — every source is
     ordered by its YAML position. Whichever assignment comes last wins.
 
-    Scoping (2026-07 — addressed keys are exact, cascade is opt-in):
+    Scoping (addressed keys are exact, cascade is opt-in):
 
     * Only ``BARE``-tagged parent entries broadcast; ``EXACT`` entries
       (an ancestor's addressed values, kept visible for ordering/``!ref:``)
@@ -1915,7 +1913,7 @@ def _prepare_kwargs(
     Fluid being materialized — passed so we can locate its slot in
     ``parent_context``.
 
-    Since 2026-08-08 this is a thin composition: the receiver factory answers
+    This is a thin composition: the receiver factory answers
     "who is consuming", :func:`_scan_view` performs the ONE walk, and
     :class:`_MergeSink` writes the outcomes into the returned view.
     """
@@ -1977,8 +1975,8 @@ def _broadcast_pool(ctx: Dict[str, Any]) -> Dict[str, Any]:
     """Flatten a context's ``'**'`` entry into the deferred-marker broadcast pool.
 
     The deferred-tuning cascade (:func:`merge_bare_pool_into_kwargs`, fed by
-    the engine's nested-marker loop AND — since the D5-mirror fix, 2026-08-09
-    — ``configure()``'s ``_tune_deferred``) skips dict/list values, so a
+    the engine's nested-marker loop ``engine._resolve_kwarg_value``, which
+    ``configure()`` reaches through pass 7) skips dict/list values, so a
     ``'**'`` glob block at the top level of the view would be invisible to it;
     unroll its non-dict contents at the block's document position, tagged
     BARE — rider contents cascade by definition. (``'*'`` blocks are
@@ -2016,22 +2014,23 @@ def merge_bare_pool_into_kwargs(
 ) -> None:
     """Merge a bare-key pool into a deferred marker's kwargs, IN PLACE — the ONE cascade gate.
 
-    Both paths fill un-ordered marker kwargs from a pool of bare keys: the
-    engine's nested-marker broadcast (``_resolve_kwarg_value``) and
-    ``configure()``'s deferred-slot tuning (``configurator._tune_deferred``).
-    The two used to carry separate copies of the gates and drifted twice —
-    a bare LIST tuned a deferred slot on the configure path only, and the
-    Fluid self-broadcast guard existed on the engine path only (adjudicated
-    2026-08-08 to the engine's stricter gates; pins in
-    ``tests/test_cross_path_pins.py``). This function is the single copy.
+    Both callers fill un-ordered marker kwargs from a pool of bare keys: the
+    engine's nested-marker broadcast (``engine._resolve_kwarg_value``, which
+    also tunes ``configure()``'s deferred slots through pass 7) and the
+    receiver's ``'**'`` rider (:func:`_pop_glob_routing`). Separate copies of the
+    gates on two paths drift — a bare LIST tuning a deferred slot on the configure
+    path only, the Fluid self-broadcast guard on the engine path only — so the
+    engine's stricter gates (adjudicated; pins in ``tests/test_cross_path_pins.py``)
+    live here. This function is the single copy.
 
     The gates, in order: container values (dict/list) never cascade; only
     BARE-scoped pool keys apply (a plain-dict pool is all-BARE); ``protected``
     keys are skipped — it carries the CALLER's ordering verdict, because the
     ordering MODELS deliberately differ (the engine passes the marker's
     already-settled keys when ``is_order_resolved``, per-materialize-pass;
-    ``configure()`` passes its call-scoped ``beaten`` set — see
-    docs/architecture.md record 6); the NoBroadcast opt-outs gate like bare
+    the ``'**'`` rider passes the marker's own keys; the call-scoped beaten set
+    of a mapping at a slot, ``beaten_per_slot``, is settled before this gate —
+    see docs/architecture.md §6); the NoBroadcast opt-outs gate like bare
     keys (a ``broadcast=False`` class takes nothing); a Fluid value requires a
     DECLARED key (never the ``**kwargs`` catchall) and a different target
     (``_same_target`` — self-broadcast would loop); a non-Fluid value passes

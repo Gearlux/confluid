@@ -4,7 +4,7 @@ Confluid reads two spellings of one document (``docs/plain-format.md``,
 ``docs/targets.md``). The TAG form is the preferred way to WRITE a config; the
 reserved-key form is what ``hydraide`` EMITS. This module goes the other way for
 a file a human wants to edit again — a committed artefact, a config written
-before the ruling — and it is the inverse of the 2026-08-11 codemod for the same
+before the ruling — and it is the inverse of the codemod for the same
 reason that one edited LINES: these files are ~86% comments, the comments are the
 documentation, and a parse-and-rewrite would reformat all of it.
 

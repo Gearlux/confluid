@@ -11,8 +11,7 @@ verbatim.
 For a relative path `name.yaml`, the first existing candidate wins:
 
 1. **The including file's directory** (include resolution only) — an
-   `include: common.yaml` next to the including file behaves exactly as it
-   always has.
+   `include: common.yaml` next to the including file is found first.
 2. **The current working directory** — `./name.yaml`.
 3. **`./config/`** — the conventional per-project config folder.
 4. **The XDG base directories**, in spec order:

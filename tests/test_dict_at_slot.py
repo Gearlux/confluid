@@ -1,4 +1,4 @@
-"""The dict-at-slot dispatch — ONE rule on both paths (review 2026-08-13, C1/C1b).
+"""The dict-at-slot dispatch — ONE rule on both paths (C1/C1b).
 
 A YAML mapping addressed at a slot means, by what the slot currently HOLDS:
 
@@ -8,7 +8,7 @@ A YAML mapping addressed at a slot means, by what the slot currently HOLDS:
                                  and assigned the raw dict — destroying the child);
 * a plain dict / list / None  -> assign the mapping (a dict-typed slot receives its value);
   / scalar
-* any OTHER live object       -> a located ``ConfigurationError`` (user decision 2026-08-13:
+* any OTHER live object       -> a located ``ConfigurationError`` (user decision:
   (not @configurable)            raise, never silently replace an object with a dict).
 
 The classes live in a real module file where noted — the AST body-slot scan needs source.
@@ -133,7 +133,7 @@ def test_a_nested_mapping_recurses_the_same_rule_one_level_down() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# The raise (user decision 2026-08-13: never silently replace a live object)
+# The raise (user decision: never silently replace a live object)
 # --------------------------------------------------------------------------- #
 
 
@@ -199,7 +199,7 @@ def register_all() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# review 2026-08-22 ENG-1 — a mapping at a CONSTRUCTOR param whose DEFAULT is a
+# ENG-1 — a mapping at a CONSTRUCTOR param whose DEFAULT is a
 # marker was handed to the constructor as a plain dict: the deferred optimizer
 # became `{'lr': 0.1}` (warn/off) or construction failed (strict), while the
 # body-slot spelling of the same setting tuned its marker. Both spellings now tune

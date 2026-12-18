@@ -10,7 +10,7 @@ graph *up to* one. Both apply the same single matching rule — literally: since
 the document*. The objects become a marker document (the same reconstruction
 `dump()` uses), the config is merged after it, the ONE resolution pass settles
 the result, and the settled values are written back onto the objects. There is
-no second implementation of the rule over live objects any more.
+no second implementation of the rule over live objects.
 
 ```python
 from confluid import configurable, configure
@@ -29,8 +29,8 @@ assert trainer.lr == 0.01
 ## The call surface
 
 ```python
-configure(*instances, config=..., context=None, **named) -> ConfigurationReport
-configure_from_file(*instances, path=..., context=None, **named) -> ConfigurationReport
+configure(*instances, config=..., context=None, scopes=None, **named) -> ConfigurationReport
+configure_from_file(*instances, path=..., context=None, scopes=None, **named) -> ConfigurationReport
 ```
 
 - **`*instances`** — one or more already-constructed objects (or dicts/lists of
@@ -180,7 +180,7 @@ flow(host.opt).lr          # 0.75   (was 0.0, built from the defaults)
 
 Live objects held **inside** a marker's kwargs (`Target(Stage, dep=widget)`) are
 still walked and configured — the marker is not a wall, only a value that is not
-built yet. `_ref_` slots are not markers of this kind and keep resolving as before.
+built yet. `_ref_` slots are not markers of this kind and resolve as references.
 
 ## A marker at a slot holding a live child tunes the child
 
@@ -202,7 +202,7 @@ another object and is built (on an untyped slot; on a slot typed `Optional[Model
 validation refuses the replacement); a marker at an **empty** slot is built (there
 is nothing to tune); a marker at a slot holding a **marker** tunes that marker, as
 above. A *mapping* at the slot (`model: {layers: 10}`) tunes the child too — the
-two spellings now agree.
+two spellings agree.
 
 The rationale — why deferral withholds construction but never configuration —
 is recorded in [Architecture Decisions](architecture.md) §5.

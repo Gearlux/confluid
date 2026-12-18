@@ -7,6 +7,8 @@ import * as path from "node:path";
 import * as vscode from "vscode";
 import { HelperClient, Location, Mention, pythonSpawner } from "./helper";
 import { findPython, importsOf, linkTooltip, mentionAt } from "./mentions";
+import { execFile, spawn } from "node:child_process";
+import { browserCommand, graphAddress, openArgs, PythonApi, selectedPython } from "./streamstudio";
 
 const SELECTOR: vscode.DocumentSelector = [{ scheme: "file", language: "yaml" }];
 
@@ -119,6 +121,19 @@ export function activate(context: vscode.ExtensionContext): void {
       clients.forEach((client) => client.restart());
       output.appendLine("helper restarted");
     }),
+    ...(
+      [
+        ["confluid.openInStreamStudio", undefined],
+        ["confluid.openInStreamStudioBrowser", "browser"],
+      ] as const
+    ).map(([command, where]) =>
+      vscode.commands.registerCommand(command, (uri?: vscode.Uri) =>
+        openInStreamStudio(uri, storage, output, where).catch((error: Error) => {
+          output.appendLine(`streamstudio: ${error.message}`);
+          vscode.window.showErrorMessage(`StreamStudio: ${error.message}`);
+        }),
+      ),
+    ),
     vscode.workspace.onDidCloseTextDocument((document) => cache.delete(document.uri.toString())),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration("confluid.pythonPath")) {
@@ -138,6 +153,108 @@ export function deactivate(): void {
 /** A file URI opening at `line` (VS Code reads a `#L<n>` fragment, 1-based, as the line to show). */
 function targetUri(target: Location): vscode.Uri {
   return vscode.Uri.file(target.path).with({ fragment: `L${target.line + 1}` });
+}
+
+/**
+ * Open a YAML file in StreamStudio with the interpreter the Python extension has selected for it (else the one the
+ * helper uses): the editor already serving its folder, or a new one in the background; then its page.
+ */
+async function openInStreamStudio(
+  uri: vscode.Uri | undefined,
+  storage: string,
+  output: vscode.OutputChannel,
+  shownIn?: "browser",
+): Promise<void> {
+  const target = uri ?? vscode.window.activeTextEditor?.document.uri;
+  if (target === undefined || target.scheme !== "file") {
+    throw new Error("open a YAML file first");
+  }
+  const open = vscode.workspace.textDocuments.find((document) => document.uri.toString() === target.toString());
+  if (open?.isDirty) {
+    await open.save(); // the editor reads the file on disk
+  }
+  const python = await pythonFor(target);
+  output.appendLine(`streamstudio: opening ${target.fsPath} with ${python}`);
+  const run = (args: string[]) =>
+    new Promise<string>((resolve, reject) => {
+      // The extension's storage as the working folder: `python -m` puts it on sys.path, and a project folder there
+      // could shadow a package (a `liquifai/` checkout beside the file did).
+      execFile(python, args, { cwd: storage, timeout: 120_000, env: { ...process.env, PYTHONUNBUFFERED: "1" } }, (error, stdout, stderr) => {
+        output.appendLine(`$ ${python} ${args.join(" ")}`);
+        [stdout, stderr].filter(Boolean).forEach((text) => output.appendLine(text.trimEnd()));
+        if (error) {
+          const last = stderr.trim().split("\n").pop() || error.message;
+          reject(new Error(`${last} (${python}; see the Confluid output panel)`));
+        } else {
+          resolve(stdout);
+        }
+      });
+    });
+  const file = target.fsPath;
+  const page = await vscode.window.withProgress(
+    { location: vscode.ProgressLocation.Notification, title: `StreamStudio: opening ${path.basename(file)}…` },
+    async () => graphAddress(await run(openArgs(file))),
+  );
+  if (page === undefined) {
+    throw new Error("streamstudio printed no address (see the Confluid output panel)");
+  }
+  const address = await vscode.env.asExternalUri(vscode.Uri.parse(page));
+  output.appendLine(`streamstudio: ${address.toString(true)}`);
+  const where = shownIn ?? vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.openIn", "vscode");
+  if (where === "browser") {
+    const app = vscode.workspace.getConfiguration("confluid", target).get<string>("streamstudio.browser", "");
+    const command = browserCommand(app, address.toString(true));
+    if (command === undefined) {
+      await vscode.env.openExternal(address);
+    } else {
+      await launch(command, output);
+    }
+    return;
+  }
+  // VS Code's built-in Simple Browser, beside the YAML.
+  try {
+    await vscode.commands.executeCommand("simpleBrowser.api.open", address, {
+      viewColumn: vscode.ViewColumn.Beside,
+      preserveFocus: false,
+    });
+  } catch {
+    await vscode.commands.executeCommand("simpleBrowser.show", address.toString(true));
+  }
+}
+
+/**
+ * Start the browser's command line. macOS's `open` hands the page over and returns, so its answer is waited for (an
+ * application it cannot find is an error); any other command is the browser itself, left running, detached.
+ */
+function launch([command, args]: [string, string[]], output: vscode.OutputChannel): Promise<void> {
+  output.appendLine(`$ ${command} ${args.join(" ")}`);
+  return new Promise((resolve, reject) => {
+    if (command === "open") {
+      execFile(command, args, { timeout: 30_000 }, (error, _stdout, stderr) =>
+        error ? reject(new Error(stderr.trim() || error.message)) : resolve(),
+      );
+      return;
+    }
+    const child = spawn(command, args, { detached: true, stdio: "ignore" });
+    child.once("error", (error) => reject(new Error(`cannot start the browser ${command}: ${error.message}`)));
+    child.once("spawn", () => {
+      child.unref();
+      resolve();
+    });
+  });
+}
+
+/** The Python extension's interpreter for `uri`; without that extension, the one the helper would use. */
+async function pythonFor(uri: vscode.Uri): Promise<string> {
+  const extension = vscode.extensions.getExtension<PythonApi>("ms-python.python");
+  const api = extension === undefined ? undefined : extension.isActive ? extension.exports : await extension.activate();
+  const selected = await selectedPython(api, uri, isFile);
+  if (selected !== undefined) {
+    return selected;
+  }
+  // No Python extension, or its interpreter is not on disk: the one the helper would use.
+  const configured = vscode.workspace.getConfiguration("confluid", uri).get<string>("pythonPath", "");
+  return findPython(path.dirname(uri.fsPath), configured, isFile);
 }
 
 function isFile(file: string): boolean {

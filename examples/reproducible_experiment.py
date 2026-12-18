@@ -144,7 +144,31 @@ def deferred_defaults() -> None:
     print(full)
 
 
+def has_it_changed() -> None:
+    """`dump_key` — has what `dump()` would write changed? Answered without writing it.
+
+    A cache named by a hash of the dump asks that before every use. Two equal keys mean the same text, so the YAML
+    is written only when the key differs.
+    """
+    from confluid import dump_key
+
+    @configurable(name="DemoFilter")
+    class DemoFilter:
+        def __init__(self, taps: int = 31, window: str = "hann") -> None:
+            self.taps, self.window = taps, window
+
+    step = DemoFilter()
+    key, text = dump_key(step), dump(step)
+    assert dump_key(step) == key and dump(step) == text  # nothing changed: the same key, the same text
+    step.taps = 63
+    assert dump_key(step) != key and dump(step) != text  # a setting changed: another key, another text
+    step.taps = 31
+    assert dump_key(step) == key and dump(step) == text  # put back: the first key again
+    print("[SUCCESS] dump_key tells a changed object from an unchanged one without writing the YAML.")
+
+
 if __name__ == "__main__":
     main()
     dump_spellings()
     deferred_defaults()
+    has_it_changed()

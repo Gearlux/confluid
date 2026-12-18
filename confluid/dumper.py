@@ -1,4 +1,5 @@
 import inspect
+import io
 import types
 from copy import copy
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
@@ -17,13 +18,13 @@ from confluid.registry import get_registry, resolve_class
 #: round-tripped anyway (on reload the ctor filter passes it INSIDE the catchall as
 #: a literal ``"kwargs"`` key, doubly nested).
 #:
-#: BODY SLOTS are IN (F2, 2026-08-15). ``dump()`` used to model the constructor
-#: alone, on the theory that post-init attributes ride ``__confluid_extra__`` —
-#: but that list is populated by ``engine._apply_post_init_attrs``, i.e. only for
-#: names a CONFIG KEY landed on during load. A slot the class's own ``__init__``
-#: assigned, or that ``configure()`` set afterwards, was in neither place and
-#: vanished from the document: `self.epochs = 1` configured to 50 dumped as bare
-#: ``_target_: BodyHost`` and reloaded as 1. That contradicts the round-trip rule
+#: BODY SLOTS are IN (F2). Modelling the constructor alone, on the theory that
+#: post-init attributes ride ``__confluid_extra__``, fails: that list is populated
+#: by ``engine._apply_post_init_attrs``, i.e. only for names a CONFIG KEY landed on
+#: during load. A slot the class's own ``__init__`` assigned, or that ``configure()``
+#: set afterwards, is in neither place and would vanish from the document:
+#: `self.epochs = 1` configured to 50 would dump as bare ``_target_: BodyHost`` and
+#: reload as 1. That contradicts the round-trip rule
 #: for a slot every OTHER surface treats as first-class — ``configure()`` sets it,
 #: ``to_pydantic`` types it, the accept-list admits it.
 #:
@@ -31,6 +32,10 @@ from confluid.registry import get_registry, resolve_class
 #: DECLARED slots, ``__confluid_extra__`` covers names nothing declares (a key
 #: setattr'd onto a ``**kwargs`` class).
 _DUMP_KINDS = frozenset({"keyword", "positional_only", "body_slot"})
+
+#: How every dump is laid out: block style, keys in the order they were given. ``dump()`` hands them to the writer
+#: and ``dump_key()`` to the dumper it builds, so a key stands for exactly the text.
+_DUMP_OPTIONS: Dict[str, Any] = {"default_flow_style": False, "sort_keys": False}
 
 
 def _dump_slots(cls: type) -> List[Slot]:
@@ -42,7 +47,7 @@ def _dump_slots(cls: type) -> List[Slot]:
     ``self.compiled`` (a bare key may still set it); a DOCUMENT must not carry it — a
     ``keras.Model`` subclass dumped eight internals plus a placeholder that reloaded
     ``call_signature_parameters`` as an EMPTY list, and every Lightning module dumped
-    ``prepare_data_per_node`` (review 2026-08-22 N1). Accepted cost (triage 2026-09-26):
+    ``prepare_data_per_node`` (N1). Accepted cost (triage):
     a value a config set on such a base attribute is not recorded, so a reload
     restores the base's own value. Shared by the representer and the discovery walk
     so emission and discovery cannot disagree.
@@ -68,7 +73,7 @@ def _represent_callable(dumper: yaml.SafeDumper, data: Any) -> Any:
     round-trips hold as long as the symbol stays importable at the same
     dotted path.
 
-    It was a ``!ref`` TAG until 2026-08-11, which made a dumped document unreadable
+    It is not a ``!ref`` TAG: a tag makes a dumped document unreadable
     by ``yaml.safe_load`` — the one property the plain format exists to give — for
     any config carrying a function-valued param (a ``collate_fn`` is the common one).
     The interpolation spelling is the plain-YAML spelling of a whole-value reference,
@@ -135,7 +140,7 @@ def _represent_opaque(dumper: yaml.SafeDumper, data: Any) -> Any:
     but lets ``dump()`` complete with informational placeholders instead of
     aborting on the first opaque object.
 
-    A ``!class:<name>`` scalar tag until 2026-08-11, for the reason above it:
+    Not a ``!class:<name>`` scalar tag, for the reason above it:
     a tag anywhere in the document costs the whole file its plain-YAML
     readability. The reserved-key mapping says the same thing and parses.
     """
@@ -146,7 +151,7 @@ def _represent_opaque(dumper: yaml.SafeDumper, data: Any) -> Any:
         # A Path's document spelling is its string — every constructor that took a
         # path string re-creates the Path on reload. The bare placeholder reloaded as
         # `PosixPath('.')`, silently pointing a sink at the launch directory
-        # (review 2026-08-19 CD9).
+        # (CD9).
         return dumper.represent_str(_os.fspath(data))
     if isinstance(data, _enum.Enum):
         # An Enum member's document spelling is its VALUE — a pydantic-validated
@@ -282,7 +287,7 @@ def _represent_object(dumper: yaml.SafeDumper, data: Any) -> Any:
         # The ONE naming rule (F3): the registry's key first, the dotted path as the
         # fallback. This branch carried its own inline copy, and for a registered
         # FUNCTION target it fell through to str() — a memory address in the artifact
-        # (`_target_: <function build_widget at 0x…>`, review 2026-08-19 CD12).
+        # (`_target_: <function build_widget at 0x…>`, CD12).
         cls_name = _target_name(data.__confluid_class__, qualified=qualified)
         captured = {TARGET_KEY: cls_name, **getattr(data, "__confluid_kwargs__", {})}
         if getattr(dumper, "_confluid_defaults", False):
@@ -406,7 +411,7 @@ def dumpable_kwargs(data: Any) -> Dict[str, Any]:
             # A slot shadowed by a PROPERTY is derived state — reading it would EXECUTE
             # the getter and dump its derived value (a ctor param `device: "auto"` behind a
             # read-only `device` property dumped `_target_: torch.device`, which neither
-            # reloads nor re-applies — review 2026-08-19 CD2). The captured ctor kwarg below
+            # reloads nor re-applies — CD2). The captured ctor kwarg below
             # is the document's value, exactly as for an eager class's transformed param.
             if p in captured and not _skip_none(p, captured[p]):
                 kwargs[p] = captured[p]
@@ -437,7 +442,7 @@ def dumpable_kwargs(data: Any) -> Dict[str, Any]:
 
     # A **kwargs class: the captured extras ARE constructor arguments — the declared-slot
     # projection above cannot see them, so `Wrap(a=2, foo=3)` dumped as `{a: 2}` and the
-    # reload lost `foo` (review 2026-08-19 CD11). `var_keyword` is not a _DUMP_KINDS member,
+    # reload lost `foo` (CD11). `var_keyword` is not a _DUMP_KINDS member,
     # so the presence test reads the UNfiltered enumeration.
     if any(s.kind == "var_keyword" for s in all_slots):
         for name, val in captured.items():
@@ -536,6 +541,49 @@ def dump(
     object already lists every slot). A parameter without a default is left out, and the marker is not changed. Off
     by default: a dump records what was configured; a reader who wants every setting a run uses asks for it.
     """
+    obj, dumper = _prepared(obj, anchor_names, qualified, defaults)
+    text: str = yaml.dump(obj, Dumper=dumper, **_DUMP_OPTIONS)
+    return text
+
+
+def dump_key(obj: Any, *, qualified: bool = False) -> Tuple[Any, ...]:
+    """What ``dump(obj, qualified=qualified)`` would write, as a value to compare — made without writing it.
+
+    The document ``dump()`` is about to write, taken one step before it becomes text. Two EQUAL keys mean
+    ``dump()`` writes the same text for both, so a caller that dumps an object again and again only to see
+    whether it changed compares keys and writes the text when the key differs::
+
+        key = dump_key(step)
+        if key != last_key:
+            text, last_key = dump(step), key        # the YAML writer runs only now
+
+    Every rule of the dump decides the key, because the dumper itself builds it: a class's name, a registered
+    spelling, a path written as its string, one value held in two places (an anchor in the text). A key can be
+    held in a set or a dict; it is no text and is not stable between two versions of confluid — keep the text,
+    or a hash of it, where a name must last.
+    """
+    obj, dumper = _prepared(obj, None, qualified, False)
+    return _node_key(dumper(io.StringIO(), **_DUMP_OPTIONS).represent_data(obj), {})
+
+
+def _node_key(node: Any, seen: Dict[int, Tuple[Any, int]]) -> Tuple[Any, ...]:
+    """A represented node as nested tuples. A node reached again is ``("*", n)`` — the text writes an anchor and
+    an alias there — so one value in two places and two equal values give two keys, as they give two texts.
+    ``seen`` holds each node beside its number, so no id is met again for another node."""
+    met = seen.get(id(node))
+    if met is not None:
+        return ("*", met[1])
+    seen[id(node)] = (node, len(seen))
+    if isinstance(node, yaml.ScalarNode):
+        return (node.tag, node.value, node.style)
+    if isinstance(node, yaml.SequenceNode):
+        return (node.tag, node.flow_style, tuple(_node_key(member, seen) for member in node.value))
+    return (node.tag, node.flow_style, tuple((_node_key(k, seen), _node_key(v, seen)) for k, v in node.value))
+
+
+def _prepared(obj: Any, anchor_names: Optional[Dict[int, str]], qualified: bool, defaults: bool) -> Tuple[Any, Any]:
+    """``obj`` as the dumper is handed it, and the dumper class that writes it — what ``dump()`` and
+    ``dump_key()`` share, so the two cannot differ in a rule."""
 
     class _LocalDumper(CompactDumper):
         _confluid_qualified = qualified
@@ -569,7 +617,7 @@ def dump(
 
     # A literal `$` in a string is emitted as `$$` — the loader's escape — so a
     # value like `echo $RUN_USER` reloads verbatim instead of interpolating
-    # (CD10, review 2026-08-19). Uniform over keys and values (a representer cannot
+    # (CD10). Uniform over keys and values (a representer cannot
     # tell them apart); the loader collapses `$$` in keys during pass 6.
     _LocalDumper.add_representer(str, _represent_escaped_str)
 
@@ -634,7 +682,7 @@ def dump(
     _discover_and_register(obj)
     if isinstance(obj, dict):
         obj = _reemit_dotted_positions(obj)
-    return yaml.dump(obj, Dumper=_LocalDumper, default_flow_style=False, sort_keys=False)
+    return obj, _LocalDumper
 
 
 def _reemit_dotted_positions(document: Dict[Any, Any]) -> Dict[Any, Any]:

@@ -12,9 +12,11 @@ from pathlib import Path
 from typing import Any, List
 
 import pytest
+import yaml
 
 import confluid
-from confluid import ConfigurationError, Target, configurable, load
+from confluid import ConfigurationError, Target, collect_report, configurable, load
+from confluid.loader import ConfluidLoader
 
 
 @configurable
@@ -22,6 +24,12 @@ class _Box:
     def __init__(self, size: int = 1, tag: str = "a") -> None:
         self.size = size
         self.tag = tag
+
+
+@configurable
+class _Holder:
+    def __init__(self, root: Any = None) -> None:
+        self.root = root
 
 
 _DOC = """
@@ -319,7 +327,7 @@ def test_the_engine_entries_run_neither_pass_5_nor_pass_6() -> None:
 
 
 def test_a_live_value_in_a_data_document_keeps_its_identity() -> None:
-    """review 2026-08-19 PA12 — `load(<dict>)` is how a pre-built object enters a
+    """PA12 — `load(<dict>)` is how a pre-built object enters a
     document; pass 6 deep-copied it (and crashed on an uncopyable one)."""
     import threading
 
@@ -336,7 +344,7 @@ def test_a_live_value_in_a_data_document_keeps_its_identity() -> None:
 
 
 def test_a_raw_document_survives_loads_under_different_activations() -> None:
-    """SR3 (review 2026-08-19) — pass 4 rewrote the caller's marker kwargs in place,
+    """SR3 — pass 4 rewrote the caller's marker kwargs in place,
     so the SECOND load answered with the FIRST call's activation, and discovery
     went empty. The raw→discover→load-with-scopes sequence is the documented CLI
     pattern; the raw tree must survive it."""
@@ -371,11 +379,48 @@ def test_the_copy_spans_data_AND_context_through_one_memo() -> None:
     assert document["box"].kwargs == {"size": 1}, "the caller's marker is untouched"
 
 
+_OWN_CONTEXT_DOC = """
+paths:
+  out: /a
+fast: !scope:fast
+  paths:
+    out: /fast
+model: !class:_Box
+  tag: ${paths.out}
+"""
+
+
+def test_a_document_passed_as_its_own_context_is_one_document() -> None:
+    """``context`` defaults to the document itself, so naming it changes nothing: ONE copy, its scopes
+    and placeholders settled once. Two copies read ``${paths.out}`` from the unscoped context (``/a``)."""
+    raw = load(_OWN_CONTEXT_DOC, until="raw")
+    built = load(raw, context=raw, scopes=["fast"])
+    assert built["model"].tag == "/fast"
+    assert built["model"].tag == load(raw, scopes=["fast"])["model"].tag
+
+
+def test_a_document_passed_as_its_own_context_reports_as_one(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The report judges ONE document too: a key an ``include:``, a scope block or a ``!ref:`` mapping
+    delivers is used; only the key nothing reads stays unused. Two copies listed ``include``, ``fast``
+    and ``paths`` as unused."""
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "base.yaml").write_text("size: 3\n")
+    text = (
+        "include: base.yaml\npaths:\n  out: /a\nfast: !scope:fast\n  tag: f\n"
+        "model: !class:_Box\nholder: !class:_Holder\n  root: !ref:paths\nghost: 1\n"
+    )
+    raw = yaml.load(text, Loader=ConfluidLoader)
+    with collect_report() as report:
+        built = load(raw, context=raw, scopes=["fast"])
+    assert (built["model"].size, built["model"].tag, built["holder"].root) == (3, "f", {"out": "/a"})
+    assert report.unused == ["ghost"]
+
+
 # --------------------------------------------------------------------------- expansion runs before interpolation (PA8)
 
 
 def test_interpolation_reads_the_expanded_tree() -> None:
-    """PA8 (review 2026-08-19) — `${train.lr}` answered with a literal dotted key the
+    """PA8 — `${train.lr}` answered with a literal dotted key the
     final document does not even contain; expansion runs first now, so interpolation
     and the returned tree give the same answer."""
     doc = load("train.lr: 0.2\ntrain:\n  lr: 0.1\nx: ${train.lr}\n", until="document")
@@ -421,7 +466,7 @@ def test_a_dotted_write_through_a_plain_placeholder_is_refused() -> None:
 
 
 def test_the_dollar_escape_survives_the_document_stage_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
-    """PA14 (review 2026-08-22) — collapsing `$$` at pass 6 made `load(load(x, until="document"))`
+    """PA14 — collapsing `$$` at pass 6 made `load(load(x, until="document"))`
     re-expand the now-bare `$NAME`; the escape is opaque through the document stage now."""
     monkeypatch.setenv("RUN_USER", "gert")
     text = "command: echo $$RUN_USER\n"

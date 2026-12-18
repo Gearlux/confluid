@@ -55,6 +55,7 @@ from confluid.keys import PARTIAL_KEY, REF_KEY, TARGET_KEY
 from confluid.mandatory import _MANDATORY_MARKER
 from confluid.no_broadcast import _NO_BROADCAST_MARKER
 from confluid.partial import _PARTIAL_MARKER
+from confluid.registry import qualname
 from confluid.schema import parse_param_docs
 
 #: The slot kinds that become MODEL FIELDS — the signature, minus the variadics.
@@ -87,7 +88,7 @@ _RANGE_CONTAINER_ORIGINS: Set[Any] = {tuple, list, set, frozenset}
 # are coerced to ``Any`` and the caller's object survives validation untouched.
 #
 # The list is deliberately NARROWER than "every abstract collection", and the boundary
-# is measured rather than assumed (2026-08-02): only the types whose CONTRACT permits a
+# is measured rather than assumed: only the types whose CONTRACT permits a
 # generator get the lazy treatment. ``Sequence`` / ``MutableSequence`` / ``Collection`` /
 # ``Container`` validate to a real ``list`` and ``Mapping`` / ``MutableMapping`` to a real
 # ``dict`` — re-iterable, holding the IDENTICAL element objects — so coercing those bought
@@ -122,15 +123,6 @@ class _StrictConfigBase(BaseModel):
 def _is_configurable(obj: Any) -> bool:
     """True when ``obj`` is a class decorated with ``@configurable``."""
     return isinstance(obj, type) and bool(getattr(obj, "__confluid_configurable__", False))
-
-
-def _qualname(cls: Callable[..., Any]) -> str:
-    """Return the dotted importable path of ``cls`` (a class OR a builder function) for tags."""
-    module = getattr(cls, "__module__", None)
-    name = getattr(cls, "__qualname__", None) or cls.__name__
-    if module is None or module in ("builtins", "__main__"):
-        return name
-    return f"{module}.{name}"
 
 
 # Top-level module names whose types pydantic can't emit a JSON Schema for
@@ -239,7 +231,7 @@ def _convert_annotation_unwrapped(anno: Any) -> Any:
             return Any
         if anno is collections.abc.Callable:
             # The bare PEP 585 spelling has no ``get_origin`` and so missed the
-            # ``Callable[...]`` coercion below (review 2026-08-19 N11).
+            # ``Callable[...]`` coercion below (N11).
             return Any
         if getattr(anno, "_is_protocol", False) and not getattr(anno, "_is_runtime_protocol", False):
             # A Protocol that is not ``@runtime_checkable`` cannot be ``isinstance``-checked,
@@ -333,7 +325,7 @@ def _spread_range_marks_into_container(inner: Any, metadata: Tuple[Any, ...]) ->
     if get_origin(inner) in (Union, types.UnionType):
         # ``Optional[Tuple[float, float]]`` is the zero-arg spelling of the same container
         # (class-design rule 2); the mark used to stay on the Union and pydantic raised a
-        # raw ``TypeError: Unable to apply constraint`` on a LEGAL value (review 2026-08-19 N9).
+        # raw ``TypeError: Unable to apply constraint`` on a LEGAL value (N9).
         # Relocate into each container arm; the other arms (``None``) are left alone.
         arms = tuple(_spread_range_marks_into_container(a, metadata)[0] for a in get_args(inner))
         if arms != get_args(inner):
@@ -361,7 +353,7 @@ def _field_name(name: str) -> str:
 
     The parameter's own name, unless pydantic cannot take it: a leading underscore
     makes a private attribute (``NameError: Fields must not use names with leading
-    underscores`` — on EVERY constructor call of the class, review 2026-08-19 N2), and a
+    underscores`` — on EVERY constructor call of the class, N2), and a
     ``BaseModel`` attribute name (``model_config``, ``schema``, ``copy`` …) shadows the
     base (``TypeError`` from ``create_model`` — swallowed, so validation went silently
     OFF for the class, N3). Those two shapes get a mangled field name; the real name
@@ -549,7 +541,7 @@ def to_pydantic(cls: Callable[..., Any]) -> Type[BaseModel]:
     """Return a pydantic ``BaseModel`` subclass mirroring ``cls.__init__`` — ONE model per class.
 
     The docstring contract ("each call with the same ``cls`` returns the same
-    model") holds across THREADS too (X5, review 2026-08-13): a bare ``lru_cache``
+    model") holds across THREADS too (X5): a bare ``lru_cache``
     serialized nothing, so concurrent FIRST calls each built and returned their
     own model class and a later ``isinstance`` against ``to_pydantic(cls)``
     failed. Double-checked publish: a lock-free ``.get()`` fast path, then the
@@ -703,7 +695,7 @@ def _build_model(cls: Callable[..., Any]) -> Type[BaseModel]:
     # Attach the target class identifier as a plain class attribute. We
     # deliberately do NOT declare it as a model field — pydantic ignores
     # non-Field class attributes set after model construction.
-    model._confluid_class = _qualname(cls)  # type: ignore[attr-defined]
+    model._confluid_class = qualname(cls)  # type: ignore[attr-defined]
     if cls.__doc__:
         model.__doc__ = cls.__doc__
 

@@ -21,7 +21,14 @@ the strict case that exposed this.
 
   1. **Inline** every ``$ref`` against ``$defs``/``definitions`` and drop the
      definition blocks (cycles are truncated to a bare ``{"type": "object"}``
-     so self-referential models can't loop forever).
+     so self-referential models can't loop forever). A definition referenced
+     MORE THAN ONCE is written out in full where it first appears, titled with
+     its name in ``$defs``, and every later appearance is a stand-in of that
+     name: written out at every use, a definition is multiplied by its uses
+     and by the uses of whatever holds it (measured on a schema offering a
+     choice among some 300 configs, nested 13 deep: 2.9 MB as built, 77 MB and
+     322 s inlined at every use, 2.8 MB and 0.3 s written once). A definition
+     referenced once is inlined exactly as before.
   2. **Flatten** ``allOf`` by merging its members (the common pydantic
      "``$ref`` + description/default" wrapper).
   3. **Collapse** nullable unions: ``anyOf: [T, {"type": "null"}]`` becomes
@@ -49,7 +56,7 @@ by every MCP-serving consumer of this library.
 
 from __future__ import annotations
 
-from typing import Any, Dict, Tuple
+from typing import Any, Dict, FrozenSet, List, Set, Tuple
 
 # --- Keyword classification ------------------------------------------------
 #
@@ -119,28 +126,91 @@ def sanitize_schema(schema: Any) -> Any:
     defs.update(schema.get("definitions") or {})
     defs.update(schema.get("$defs") or {})
 
-    dereferenced = _deref(schema, defs, ())
+    dereferenced = _deref(schema, defs, (), _repeated(schema, defs), set())
     return _normalize(dereferenced)
 
 
 # --- Pass A: inline $ref + flatten allOf -----------------------------------
 
 
-def _deref(node: Any, defs: Dict[str, Any], stack: Tuple[str, ...]) -> Any:
+def _ref_name(node: Dict[str, Any]) -> str:
+    """The definition a ``$ref`` node names."""
+    return str(node["$ref"]).split("/")[-1]
+
+
+def _subschemas(node: Dict[str, Any]) -> List[Any]:
+    """The subschema positions of ``node`` — the ones :func:`_deref_children` recurses into."""
+    found: List[Any] = []
+    for key, value in node.items():
+        if key in ("$defs", "definitions"):
+            continue
+        if key in _DICT_OF_SCHEMA_KEYS and isinstance(value, dict):
+            found.extend(value.values())
+        elif key in _LIST_OF_SCHEMA_KEYS and isinstance(value, list):
+            found.extend(value)
+        elif key in _SINGLE_SCHEMA_KEYS and isinstance(value, (dict, list)):
+            found.append(value)
+    return found
+
+
+def _repeated(schema: Dict[str, Any], defs: Dict[str, Any]) -> FrozenSet[str]:
+    """The definitions ``schema`` references more than once, counted over what it reaches (each body read once)."""
+    uses: Dict[str, int] = {}
+    pending: List[Any] = [schema]
+    while pending:
+        node = pending.pop()
+        if isinstance(node, list):
+            pending.extend(node)
+            continue
+        if not isinstance(node, dict):
+            continue
+        if "$ref" in node:
+            name = _ref_name(node)
+            uses[name] = uses.get(name, 0) + 1
+            if uses[name] == 1 and name in defs:
+                pending.append(defs[name])
+        pending.extend(_subschemas(node))
+    return frozenset(name for name, count in uses.items() if count > 1)
+
+
+def _stand_in(name: str, siblings: Dict[str, Any]) -> Dict[str, Any]:
+    """A later appearance of the repeated definition ``name``: an object of that name, saying where its fields are.
+
+    What the slot itself says (its description, its default) is kept; the note follows the slot's own description.
+    """
+    note = f"{name}: written out in full where it first appears in this schema"
+    out = _merge_into({"type": "object"}, siblings)
+    own = out.get("description")
+    out["description"] = f"{own} ({note})" if own else note
+    out["title"] = name
+    return out
+
+
+def _deref(node: Any, defs: Dict[str, Any], stack: Tuple[str, ...], repeated: FrozenSet[str], written: Set[str]) -> Any:
     """Inline ``$ref`` against ``defs`` and flatten ``allOf`` into plain dicts.
 
     ``stack`` carries the chain of definition names currently being expanded so
     a recursive model (a ref that reaches itself) is truncated instead of
-    looping forever.
+    looping forever. ``repeated`` names the definitions referenced more than
+    once and ``written`` those of them already written out: the first appearance
+    is written in full under the definition's name, a later one is a
+    :func:`_stand_in`.
     """
     if isinstance(node, list):
-        return [_deref(item, defs, stack) for item in node]
+        return [_deref(item, defs, stack, repeated, written) for item in node]
     if not isinstance(node, dict):
         return node
 
+    wrapped = node.get("allOf")
+    if "$ref" not in node and isinstance(wrapped, list) and len(wrapped) == 1:
+        only = wrapped[0]
+        if isinstance(only, dict) and set(only) == {"$ref"}:
+            # pydantic's wrapper for a ``$ref`` carrying siblings IS that ``$ref`` with those siblings.
+            node = {"$ref": only["$ref"], **{k: v for k, v in node.items() if k != "allOf"}}
+
     if "$ref" in node:
-        name = str(node["$ref"]).split("/")[-1]
-        siblings = _deref_children({k: v for k, v in node.items() if k != "$ref"}, defs, stack)
+        name = _ref_name(node)
+        siblings = _deref_children({k: v for k, v in node.items() if k != "$ref"}, defs, stack, repeated, written)
         if name in stack:
             # Cycle: stop expanding, keep a usable placeholder.
             base: Dict[str, Any] = {
@@ -151,35 +221,44 @@ def _deref(node: Any, defs: Dict[str, Any], stack: Tuple[str, ...]) -> Any:
         target = defs.get(name)
         if target is None:
             return _merge_into({"type": "object"}, siblings)
-        expanded = _deref(target, defs, stack + (name,))
+        if name in written:
+            return _stand_in(name, siblings)
+        if name in repeated:
+            written.add(name)
+        expanded = _deref(target, defs, stack + (name,), repeated, written)
         # Sibling keywords on the $ref node (description/default/title) augment
         # the expanded definition.
-        return _merge_into(dict(expanded) if isinstance(expanded, dict) else {"type": "object"}, siblings)
+        out = _merge_into(dict(expanded) if isinstance(expanded, dict) else {"type": "object"}, siblings)
+        if name in repeated:
+            out["title"] = name  # the name its stand-ins carry: two definitions may share a title, never a name
+        return out
 
     if "allOf" in node:
         merged: Dict[str, Any] = {}
         for member in node["allOf"]:
-            part = _deref(member, defs, stack)
+            part = _deref(member, defs, stack, repeated, written)
             if isinstance(part, dict):
                 _merge_into(merged, part)
-        rest = _deref_children({k: v for k, v in node.items() if k != "allOf"}, defs, stack)
+        rest = _deref_children({k: v for k, v in node.items() if k != "allOf"}, defs, stack, repeated, written)
         return _merge_into(merged, rest)
 
-    return _deref_children(node, defs, stack)
+    return _deref_children(node, defs, stack, repeated, written)
 
 
-def _deref_children(node: Dict[str, Any], defs: Dict[str, Any], stack: Tuple[str, ...]) -> Dict[str, Any]:
+def _deref_children(
+    node: Dict[str, Any], defs: Dict[str, Any], stack: Tuple[str, ...], repeated: FrozenSet[str], written: Set[str]
+) -> Dict[str, Any]:
     """Recurse ``_deref`` into subschema positions only; copy everything else."""
     out: Dict[str, Any] = {}
     for key, value in node.items():
         if key in ("$defs", "definitions"):
             continue  # consumed at the root; never re-emit
         if key in _DICT_OF_SCHEMA_KEYS and isinstance(value, dict):
-            out[key] = {k: _deref(v, defs, stack) for k, v in value.items()}
+            out[key] = {k: _deref(v, defs, stack, repeated, written) for k, v in value.items()}
         elif key in _LIST_OF_SCHEMA_KEYS and isinstance(value, list):
-            out[key] = [_deref(v, defs, stack) for v in value]
+            out[key] = [_deref(v, defs, stack, repeated, written) for v in value]
         elif key in _SINGLE_SCHEMA_KEYS and isinstance(value, (dict, list)):
-            out[key] = _deref(value, defs, stack)
+            out[key] = _deref(value, defs, stack, repeated, written)
         else:
             out[key] = value
     return out

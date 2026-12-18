@@ -9,7 +9,7 @@ which **failed**, and which matched **nothing at all**. The answer is a
 |---|---|
 | `report.applied` | one record per attribute per object — the **final** (last-write-wins) assignment, with the receiver label (`"Trainer 'encoder'"`) and the origin that delivered it (`bare`, `block 'Trainer'`, `glob '**'`, `glob '*'`, `addressed`, `nested-class`, `deferred slot` — `addressed` is also what a config key that NAMES an object records: each key the overlay hands the object, at `"Class 'name'"`; `deferred slot` is a bare key tuned into a deferred marker's kwargs on the `configure()` path) |
 | `report.failed` | keys that could not (fully) apply — an unknown attribute inside an object's own named block (`unknown-attribute`), or a per-field validation failure (`validation`, with the error text) |
-| `report.unused` | top-level document keys that matched **nothing** across the whole pass, in document order |
+| `report.unused` | top-level document keys that matched **nothing** across the whole pass — no object took the key, and no `!ref:` or `${a.b}` placeholder read it — in document order |
 
 `report.summary()` renders the counts (`"12 applied, 1 failed, 2 unused"`).
 
@@ -56,6 +56,26 @@ Glob blocks track per leaf: a partially consumed `'**': {lr: 1, nope: 2}`
 reports `**.nope` unused while `**.lr` counts as applied.
 
 Nesting is safe: an inner `collect_report()` reuses the outer block's report.
+
+A top-level key the document itself reads counts as used: a reference resolved
+inside the block (`!ref:data_dir`, `!ref:paths.root`) marks `data_dir` /
+`paths`, and so does a `${paths.root}` placeholder substituted while the block
+loads the file. Only the top-level entry counts — a nearer key of the same name
+that answered the reference or the placeholder leaves the top-level key unused.
+
+Given a report, `collect_report(report)` continues that one, so a pass split
+over two blocks is judged as one: a document resolved in the first (its
+placeholders read their keys there) and built in the second. The caller owns a
+report it gives, so no block logs its DEBUG summary:
+
+```python
+report = ConfigurationReport()
+with collect_report(report):
+    document = load("config.yaml", until="document")   # ${paths.out} reads `paths`
+with collect_report(report):
+    tree = load(document)                               # !ref:run_name reads `run_name`
+report.unused                                           # only what nothing took or read
+```
 
 ## `explain(key)` — why this key has this value
 

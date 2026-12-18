@@ -114,7 +114,7 @@ def dotted_positions_of(obj: Any) -> Dict[str, FrozenSet[str]]:
     ``t.lr: 9.0`` folds the value into ``t``'s kwargs — which would silently move
     it to the MARKER's document position — so the fold records the keys written
     BEFORE the dotted line, and the scanner skips a cascade delivery the line
-    out-positioned (review 2026-08-19 BC4, user ruling: per-key position, option B).
+    out-positioned (BC4, user ruling: per-key position, option B).
     ``dump()`` re-emits a stamped kwarg as a dotted line after the keys it beat,
     which is what keeps ``load(emit(x)) == load(x)`` — plain YAML cannot carry the
     stamp, so the position is put back into document ORDER, the one thing it can.
@@ -144,9 +144,8 @@ def _at_yaml_loc(node: Any) -> str:
     """`` at <file>:<line>:<col>`` for an error message — ``""`` when the node has no location.
 
     Every error raised while processing a document names its ``file:line:col``
-    (workspace rule 2026-08-11). This renders that suffix so the spelling cannot
-    drift between raise sites — it had already drifted into three spellings across
-    seven re-inlined copies before it moved HERE (2026-08-13), beside
+    (workspace rule). This renders that suffix so the spelling cannot drift
+    between raise sites, as re-inlined copies do. It lives HERE, beside
     :func:`format_yaml_loc` on the dependency leaf, where ``engine``, ``broadcast``
     and ``scopes`` can all import it. The two sites that add a context word
     (``(set at …)``, ``(receiver at …)``) keep their own spelling deliberately.
@@ -167,13 +166,11 @@ class Target(Fluid):
     parent, the nesting depth or the document position changes whether a marker
     is built.
 
-    Until 2026-08-11 there were three modes: ``Instance`` (built), ``Class``
-    (built only when its parent was NOT ``@configurable``) and ``PartialClass`` (never
-    built). The middle one was unnecessary — its documented purpose was to let
-    broadcasting reach a node before construction, but broadcasting is pass 7
-    and construction is pass 8, so a BUILT node already receives every cascading
-    key before its constructor runs. What it actually provided was deferral of
-    construction COST, which is what ``partial`` is for.
+    A third mode — built only when its parent is NOT ``@configurable``, to let
+    broadcasting reach a node before construction — is unnecessary: broadcasting
+    is pass 7 and construction is pass 8, so a BUILT node already receives every
+    cascading key before its constructor runs. Deferral of construction COST is
+    what ``partial`` is for.
     """
 
     #: Whether materialization withholds construction. A CLASS attribute, so

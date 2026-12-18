@@ -1,7 +1,7 @@
 """`confluid.spelling.to_tags` — the reserved-key spelling → the tag spelling (record 19, phase 1b).
 
-The inverse of the 2026-08-11 codemod, for the same reason that one edited LINES:
-these files are ~86% comments and the comments are the documentation. So the tag
+It edits LINES, not the parsed tree: these files are ~86% comments and the comments are
+the documentation. So the tag
 goes on the KEY line, the `_target_:` / `_partial_:` / `_scope_:` line is
 deleted, and every other byte — comments, order, quoting, spacing — is untouched.
 

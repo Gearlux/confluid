@@ -1,4 +1,4 @@
-"""A bare activation no scope block declares is refused (architecture §1, amendment 2026-10-30).
+"""A bare activation no scope block declares is refused (architecture §1).
 
 ``--scope vla`` (meaning ``val``) ran the document as if no scope were given: a bare name parses as a dimension
 with no value, and an undeclared dimension is inert. The refusal is judged after the settle loop, so a name a scope

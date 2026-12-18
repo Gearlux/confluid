@@ -1,6 +1,6 @@
 """``configure()`` — a marker at a slot holding a LIVE child tunes it; every applied key is reported.
 
-User ruling 2026-08-18. Measured before the change, on the README quick-start classes: a
+User ruling. Measured before the change, on the README quick-start classes: a
 load-shaped document (``trainer: !class:Trainer {model: !class:Model {layers: 10}}``) applied by
 NAME landed its values but reported ``0 applied, 0 failed, 2 unused``, and the config's
 ``model: !class:Model`` REPLACED the live model with a new one instead of tuning it. Both are

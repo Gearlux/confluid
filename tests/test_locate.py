@@ -553,6 +553,307 @@ def test_a_dotted_name_the_source_reading_missed_resolves_by_import(site: Path, 
     assert resolve_target("lp_dyn2.Late").target == Location(str((site / "lp_dyn.py").resolve()), 1)
 
 
+# -- a source file edited after its module was imported ----------------------------------------------------------
+
+#: A module as the helper imports it: ``class Trainer`` on line 6, ``def build`` on line 11.
+_IMPORTED = (
+    '"""Trainers."""\n\n\n\n\n'
+    "class Trainer:\n"
+    "    def __init__(self, epochs: int = 1) -> None:\n"
+    "        self.epochs = epochs\n"
+    "\n\n"
+    "def build() -> None:\n"
+    "    return None\n"
+)
+_BODY = _IMPORTED[_IMPORTED.index("class Trainer") :]
+_EDITS = {
+    "unchanged": _IMPORTED,
+    "lines-added-above": "LR = 0.1\n" * 6 + _IMPORTED,
+    "a-class-added-above": "class Callback:\n    pass\n\n\n" + _IMPORTED,
+    "a-docstring-over-the-old-line": '"""Trainers.\n\nMore.\nMore.\nMore.\nMore.\nMore.\n"""\n\n\n' + _BODY,
+    "the-old-line-closes-a-docstring": '"""Trainers.\n\nMore.\nMore.\nMore.\n"""\n\n\n' + _BODY,
+    "moved-up-in-a-shorter-file": _BODY,
+    "half-typed-below": _IMPORTED + "x = (\n",
+    "moved-and-half-typed-below": "LR = 0.1\n\n" + _IMPORTED + "x = (\n",
+}
+
+
+def _imported_module(site: Path, monkeypatch: pytest.MonkeyPatch, name: str, source: str) -> Path:
+    """``source`` written as the module ``name``, imported, and forgotten again when the test ends."""
+    _write(site, {f"{name}.py": source})
+    monkeypatch.setitem(sys.modules, name, importlib.import_module(name))
+    return site / f"{name}.py"
+
+
+def _found_at(path: Path, definition: str) -> Resolution:
+    """The place of the one line of ``path`` starting (indentation aside) with ``definition``."""
+    (line,) = [n for n, text in enumerate(path.read_text().splitlines()) if text.lstrip().startswith(definition)]
+    return Resolution(Location(str(path.resolve()), line))
+
+
+def _gone(name: str, path: Path) -> Resolution:
+    return Resolution(
+        None,
+        f"'{name}' is not defined in {path} by that name: the file changed after it was imported, or the name was set "
+        "at run time. Restart the process to load a changed file as it is now.",
+    )
+
+
+@pytest.mark.parametrize("edit", sorted(_EDITS))
+def test_a_definition_is_found_in_the_file_as_it_is_now(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int], edit: str
+) -> None:
+    name = "lp_edit_" + edit.replace("-", "_")
+    path = _imported_module(site, monkeypatch, name, _IMPORTED)
+    path.write_text(_EDITS[edit])
+    assert resolve_target(f"{name}.Trainer") == _found_at(path, "class Trainer")
+    assert resolve_target(f"{name}.build") == _found_at(path, "def build")
+
+
+@pytest.mark.parametrize(
+    "edit, source",
+    [
+        ("renamed", _IMPORTED.replace("class Trainer", "class Renamed")),
+        ("removed", "LIMIT = 1\n"),
+        ("emptied", ""),
+    ],
+    ids=["renamed", "removed", "emptied"],
+)
+def test_a_definition_the_file_no_longer_holds_says_the_file_changed(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int], edit: str, source: str
+) -> None:
+    name = f"lp_gone_{edit}"
+    path = _imported_module(site, monkeypatch, name, _IMPORTED)
+    path.write_text(source)
+    # Before Python 3.13 a class carries no line of its own: one gone from its file cannot be told from one that was
+    # never written there.
+    expected = (
+        _gone(f"{name}.Trainer", path)
+        if sys.version_info >= (3, 13)
+        else Resolution(None, f"'{name}.Trainer' is 'Trainer', which has no source file")
+    )
+    assert resolve_target(f"{name}.Trainer") == expected
+
+
+def test_a_function_the_file_no_longer_holds_says_the_file_changed(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int]
+) -> None:
+    path = _imported_module(site, monkeypatch, "lp_gone_function", _IMPORTED)
+    path.write_text("LIMIT = 1\n")
+    assert resolve_target("lp_gone_function.build") == _gone("lp_gone_function.build", path)
+
+
+@pytest.mark.parametrize(
+    "edit, source",
+    [("gone", "x = (\n"), ("twice", "class Trainer:\n    pass\nclass Trainer:\n    pass\nx = (\n")],
+    ids=["gone", "twice"],
+)
+def test_a_file_that_does_not_parse_answers_only_a_definition_it_holds_once(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int], edit: str, source: str
+) -> None:
+    name = f"lp_unparsable_{edit}"
+    path = _imported_module(site, monkeypatch, name, _IMPORTED)
+    path.write_text(source)
+    assert resolve_target(f"{name}.Trainer") == Resolution(
+        None, f"'{name}.Trainer' cannot be found in {path}: the file does not parse"
+    )
+
+
+def test_a_deleted_file_has_no_source(site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int]) -> None:
+    path = _imported_module(site, monkeypatch, "lp_deleted", _IMPORTED)
+    path.unlink()
+    assert resolve_target("lp_deleted.Trainer") == Resolution(
+        None, "'lp_deleted.Trainer' is 'Trainer', which has no source file"
+    )
+
+
+#: Definitions whose name in the source is not simply the object's: each with the text its line starts with.
+_UNUSUAL = """from collections import namedtuple
+
+from confluid import register
+
+
+class Holder:
+    @staticmethod
+    def in_a_class() -> None:
+        return None
+
+
+def patched_on() -> None:
+    return None
+
+
+patched_on.__qualname__ = "Target.patched_on"
+
+
+def patched_whole() -> None:
+    return None
+
+
+patched_whole.__qualname__ = "Target.patched_whole"
+patched_whole.__code__ = patched_whole.__code__.replace(co_qualname="Target.patched_whole")
+
+
+def in_a_class() -> None:
+    return None
+
+
+if True:
+
+    class Twice:
+        pass
+
+else:
+
+    class Twice:  # type: ignore[no-redef]
+        other = 1
+
+
+def make() -> None:
+    global Declared
+
+    class Declared:
+        pass
+
+
+make()
+
+Point = namedtuple("Point", "x y", module=__name__)
+
+register(patched_on, name="LpPatchedOn_{tag}")
+register(patched_whole, name="LpPatchedWhole_{tag}")
+register(Holder.in_a_class, name="LpInAClass_{tag}")
+"""
+
+
+@pytest.mark.parametrize("edited", [False, True], ids=["unchanged", "lines-added-above"])
+def test_a_definition_is_found_whatever_its_object_is_called(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int], edited: bool
+) -> None:
+    tag = "edited" if edited else "unchanged"
+    name = f"lp_unusual_{tag}"
+    source = _UNUSUAL.replace("{tag}", tag)
+    path = _imported_module(site, monkeypatch, name, source)
+    if edited:
+        path.write_text("LR = 0.1\n\n" + source)
+    lines = path.read_text().splitlines()
+
+    def line_below(marker: str, definition: str) -> Resolution:
+        start = lines.index(marker)
+        line = next(n for n in range(start, len(lines)) if lines[n].strip().startswith(definition))
+        return Resolution(Location(str(path.resolve()), line))
+
+    assert resolve_target(f"LpPatchedOn_{tag}") == _found_at(path, "def patched_on(")
+    assert resolve_target(f"LpPatchedWhole_{tag}") == _found_at(path, "def patched_whole(")
+    assert resolve_target(f"LpInAClass_{tag}") == line_below("class Holder:", "def in_a_class")
+    assert resolve_target(f"{name}.Twice") == line_below("if True:", "class Twice:")
+    assert resolve_target(f"{name}.Declared") == _found_at(path, "class Declared")
+    assert resolve_target(f"{name}.Point") == Resolution(None, f"'{name}.Point' is 'Point', which has no source file")
+
+
+#: Classes whose name or module no longer says where their ``class`` statement is — their methods' code does.
+_RENAMED = """def make(suffix: str) -> type:
+    class Template:
+        @staticmethod
+        def run() -> None:
+            return None
+
+    Template.__name__ = Template.__qualname__ = f"Template_{suffix}"
+    return Template
+
+
+def hand_over(module: str) -> type:
+    class Written:
+        __module__ = module
+
+        @property
+        def size(self) -> int:
+            return 1
+
+    return Written
+
+
+class Proxy:
+    @property
+    def __code__(self) -> None:
+        return None
+
+
+Made = make("sqrt")
+
+
+def later() -> None:
+    return None
+
+
+# A function of the module, put on the class after it was made: it names no ``class`` statement.
+setattr(Made, "later", staticmethod(later))
+"""
+
+
+@pytest.mark.parametrize("edited", [False, True], ids=["unchanged", "lines-added-above"])
+def test_a_class_renamed_at_run_time_is_found_through_its_methods(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int], edited: bool
+) -> None:
+    tag = "edited" if edited else "unchanged"
+    impl, face = f"lp_impl_{tag}", f"lp_face_{tag}"
+    path = _imported_module(site, monkeypatch, impl, _RENAMED)
+    _imported_module(site, monkeypatch, face, f"from {impl} import hand_over\n\nWritten = hand_over(__name__)\n")
+    if edited:
+        path.write_text("LR = 0.1\n" * 3 + _RENAMED)
+    for name, statement in ((f"{impl}.Made", "class Template:"), (f"{face}.Written", "class Written:")):
+        found = resolve_target(name)
+        if sys.version_info >= (3, 13):
+            assert found == _found_at(path, statement), name
+        else:  # no recorded line before 3.13: nothing leads from the methods to a statement of another name
+            assert found.target is None, name
+    # A class with a ``__code__`` of its own (wrapt's proxies) is a class all the same.
+    assert resolve_target(f"{impl}.Proxy") == _found_at(path, "class Proxy:")
+
+
+def test_a_renamed_class_whose_methods_file_does_not_parse_is_not_guessed(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int]
+) -> None:
+    path = _imported_module(site, monkeypatch, "lp_impl_broken", _RENAMED)
+    _imported_module(
+        site, monkeypatch, "lp_face_broken", "from lp_impl_broken import hand_over\n\nWritten = hand_over(__name__)\n"
+    )
+    path.write_text(_RENAMED + "x = (\n")
+    found = resolve_target("lp_face_broken.Written")
+    assert found.target is None and str(found.reason).startswith("'lp_face_broken.Written' is ")
+
+
+def test_a_class_renamed_in_its_file_never_answers_the_class_it_borrowed_a_method_from(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int]
+) -> None:
+    source = "class Base:\n    def run(self) -> None:\n        return None\n\n\n" "class Trainer:\n    run = Base.run\n"
+    path = _imported_module(site, monkeypatch, "lp_borrowed", source)
+    path.write_text(source.replace("class Trainer", "class Renamed"))
+    found = resolve_target("lp_borrowed.Trainer")
+    assert found.target is None and str(found.reason).startswith("'lp_borrowed.Trainer' ")
+
+
+def test_a_removed_method_never_answers_a_function_of_the_same_name(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int]
+) -> None:
+    source = _UNUSUAL.replace("{tag}", "removed")
+    path = _imported_module(site, monkeypatch, "lp_removed_method", source)
+    path.write_text(source.replace("    @staticmethod\n    def in_a_class() -> None:\n        return None", "    pass"))
+    found = resolve_target("LpInAClass_removed")
+    assert found.target is None and "is not defined" in str(found.reason)
+
+
+def test_a_registered_lambda_keeps_its_line_and_says_when_it_is_gone(
+    site: Path, monkeypatch: pytest.MonkeyPatch, entry_points: List[int]
+) -> None:
+    source = 'from confluid import register\n\nsquare = lambda x=2: x * x\nregister(square, name="LpSquare")\n'
+    path = _imported_module(site, monkeypatch, "lp_lambda", source)
+    assert resolve_target("LpSquare") == Resolution(Location(str(path.resolve()), 2))
+    path.write_text("\n\n\n\n" + source)
+    found = resolve_target("LpSquare")
+    assert found.target is None and "is not defined" in str(found.reason)
+
+
 def _line_of(source: str) -> int:
     return Path(__file__).read_text().splitlines().index(source)
 

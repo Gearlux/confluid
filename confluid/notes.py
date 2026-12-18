@@ -24,7 +24,7 @@ from typing import Dict, Iterator, List, Optional, Tuple, Union
 
 import yaml
 
-from confluid.keys import NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, SCOPE_KEY, TARGET_KEY
+from confluid.keys import NOTSCOPE_KEY, PARTIAL_KEY, REF_KEY, SCOPE_KEY, TARGET_KEY, is_include_key
 from confluid.loader import _held_text, resolve_config_path
 from confluid.schema import _parse_docstring
 from confluid.scopes import METADATA_KEYS
@@ -110,7 +110,7 @@ def document_notes(path: Union[str, Path]) -> DocumentNotes:
     for key, value in root.value:
         if not isinstance(key, yaml.ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
             continue
-        if key.value in _DIRECTIVES or _scope_of(value) is not None:
+        if key.value in _DIRECTIVES or is_include_key(key.value) or _scope_of(value) is not None:
             continue
         keys.append(
             KeyNote(

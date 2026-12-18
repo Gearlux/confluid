@@ -52,8 +52,8 @@ def _markdown_files() -> List[Path]:
     """Every documentation page: the guides, the README, and each directory example's own.
 
     A directory example's ``README.md`` IS its documentation page (no ``docs/*.md``
-    twin — the AGENTS "directory examples" rule), so it rots the same way and was
-    outside this check until 2026-08-12: ``examples/ml_experiments/README.md`` pointed
+    twin — the AGENTS "directory examples" rule), so it rots the same way and is
+    checked too: ``examples/ml_experiments/README.md`` pointed
     at ``../../docs/tags.md``, a file renamed to ``targets.md``, and nothing noticed.
     """
     return sorted(_DOCS.glob("*.md")) + [_README] + sorted((_REPO / "examples").glob("*/README.md"))

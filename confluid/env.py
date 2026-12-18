@@ -6,7 +6,7 @@ relies on (default: ``DATA_ROOT``) are present and -- for path-typed keys
 -- point at an existing filesystem location.
 
 ``python-dotenv`` is the OPTIONAL ``confluid[env]`` extra, imported inside
-:func:`load_workspace_env` rather than here (2026-08-11). This module serves a
+:func:`load_workspace_env` rather than here. This module serves a
 convention of the codebase confluid grew up in, not the configuration engine —
 nothing else in the package imports ``dotenv`` — so making it a hard runtime
 dependency charged every installation of a general-purpose config library for a

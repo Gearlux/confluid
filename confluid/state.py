@@ -116,7 +116,7 @@ def _active_report() -> Optional[ConfigurationReport]:
 
 
 @contextmanager
-def collect_report() -> Iterator[ConfigurationReport]:
+def collect_report(report: Optional[ConfigurationReport] = None) -> Iterator[ConfigurationReport]:
     """Collect a :class:`ConfigurationReport` for everything inside the block.
 
     The engine-side counterpart of the report :func:`confluid.configure`
@@ -133,10 +133,16 @@ def collect_report() -> Iterator[ConfigurationReport]:
     Nesting-safe: an already-active report is reused (the inner block
     aggregates into it). On exit the aggregate unused-keys DEBUG summary is
     logged once, by the outermost block only.
+
+    Given a ``report``, the block continues THAT one instead, so a pass split
+    over two blocks is judged as one: a document resolved in the first (its
+    ``${a.b}`` placeholders read their keys) and built in the second. The
+    caller owns a report it gives, so no block logs its summary.
     """
     state = _ENGINE_STATE.get()
-    owns = state.report is None
-    report = state.report or ConfigurationReport()
+    owns = report is None and state.report is None
+    if report is None:
+        report = state.report or ConfigurationReport()
     token = _ENGINE_STATE.set(replace(state, report=report))
     try:
         yield report

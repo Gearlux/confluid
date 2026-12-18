@@ -96,7 +96,7 @@ def test_lazy_param_does_not_leak_marker_and_is_recorded() -> None:
 
     model = to_pydantic(C)
     # The lazy marker never becomes schema metadata; the class-side scan is the
-    # ONE deferred-slot answer (the model-side stamp was removed 2026-08-13).
+    # ONE deferred-slot answer (the model carries no stamp).
     from confluid.partial import partial_param_names
 
     assert "opt" in model.model_fields
@@ -479,7 +479,7 @@ def test_marks_is_the_one_public_read_surface_for_the_stamps() -> None:
 
 
 def test_a_subclass_restating_role_gets_a_rederived_category() -> None:
-    """R5 (review 2026-08-19) — restating half the taxonomy re-derives `category`
+    """R5 — restating half the taxonomy re-derives `category`
     from the effective task+role; the stale parent category indexed a METRIC
     under every LOSS picker."""
     from confluid import marks
@@ -502,7 +502,7 @@ def test_a_subclass_restating_role_gets_a_rederived_category() -> None:
 
 
 def test_register_class_derives_category_like_the_decorator_does() -> None:
-    """R6 (review 2026-08-19) — register_class is the ONE stamping authority, so the
+    """R6 — register_class is the ONE stamping authority, so the
     derivation lives there; it used to exist only inside configurable()."""
     from confluid import marks
 

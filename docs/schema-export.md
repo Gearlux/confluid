@@ -109,13 +109,13 @@ under the bare name) and NumPy style (an underlined `Parameters` section of
 `name : type` lines — the type stays out of the help text). For a class the
 lookup is MRO-wide, base first with subclass entries winning per key, and a
 constructor docstring with no entries falls back to the class docstring's
-block — a one-line `"""Build the trainer."""` no longer hides it. A body
+block — a one-line `"""Build the trainer."""` does not hide it. A body
 slot assigned a LITERAL (`self.batch_size: int = 32`) also reports that literal
 as its default in `get_hierarchy` listings; non-literal values stay unknown.
 
-A slot whose DEFAULT is a marker (`optimizer: Partial[Adam] = Target(Adam,
+A slot whose DEFAULT is a marker (`optimizer: Partial[Optimizer] = PartialClass(Adam,
 lr=1e-3)` — the canonical deferred-slot spelling) publishes the plain-format
-form as its JSON-schema default (`{"_target_": "Adam", "lr": 0.001}`), with no
+form as its JSON-schema default (`{"_target_": "Adam", "_partial_": true, "lr": 0.001}`), with no
 serialization warning; a marker whose kwargs are not JSON-clean is excluded
 silently.
 
@@ -145,6 +145,35 @@ safe = sanitize_schema(Model.model_json_schema())
 
 It is pure (no input mutation) and rewrites only the **advertised** schema —
 server-side validation still runs against the full model.
+
+### A definition used more than once is written out once
+
+Inlining a definition at every reference multiplies it by its uses, and by the uses of whatever holds it:
+a schema that offers a choice among a few hundred configs grows from megabytes to tens of megabytes. So a
+definition referenced **more than once** is written out in full where it first appears, and every later
+appearance is a stand-in:
+
+```python
+class Inner(BaseModel):
+    x: int = 0
+
+class Outer(BaseModel):
+    left: Inner
+    right: Inner
+
+safe = sanitize_schema(Outer.model_json_schema())
+safe["properties"]["left"]    # {"type": "object", "title": "Inner", "properties": {"x": {...}}}
+safe["properties"]["right"]   # {"type": "object", "title": "Inner",
+                               #  "description": "Inner: written out in full where it first appears in this schema"}
+```
+
+- The full write-out and its stand-ins carry the definition's **name in `$defs`** as their `title`. Two
+  definitions may share a title (two classes named alike in two modules); their names never collide, so a
+  reader finds the one a stand-in means.
+- A stand-in keeps what its own slot says: a description stays, with the note after it, and so does a default.
+- A definition referenced once is inlined, untitled by this rule.
+- A definition that reaches itself is cut with the words
+  `(recursive schema truncated for LLM compatibility)`.
 
 ## Related surfaces
 

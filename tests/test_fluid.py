@@ -479,9 +479,9 @@ def test_a_class_with_no_callable_init_is_left_unbuilt() -> None:
 
 # ---- the config side of the positional channel ------------------------------ #
 # A ``*args`` parameter's NAME addresses nothing: it can never be passed by
-# keyword, so a config key of that name can never reach it. Until 2026-08-12 a key
-# written ON the marker was silently set as a post-init ATTRIBUTE instead — the
-# constructor never saw it, and `obj.loaders` held a value the object ignored.
+# keyword, so a config key of that name can never reach it. Set as a post-init
+# ATTRIBUTE instead, a key written ON the marker would pass the constructor by,
+# and `obj.loaders` would hold a value the object ignores.
 #
 # Hydra refuses the same spelling (measured, 1.3.5: `loaders: [...]` on a
 # `*loaders` target raises InstantiationException) and offers `_args_` as the

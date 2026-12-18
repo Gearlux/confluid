@@ -48,6 +48,14 @@ Lines are 0-based; `start` and `stop` are columns counted as an editor counts th
 a minute in a large environment — and the document's `import:` modules; it answers a name two classes share with
 the registry's message instead of a place.
 
+The process keeps the code it imported, and the answer follows the files: a class or function is found by name in its
+file as it reads at the moment of the call, so editing above it moves the answer with it. A class renamed or given
+another module at run time is found through the methods its `class` statement defines. When no definition is found by
+that name (renamed or removed since, or named at run time with nothing leading back), there is no target and the
+reason says so — before Python 3.13 a missing class reads `has no source file`, since nothing then tells it from a
+class made without a `class` statement. While the file is half typed and does not parse, only a definition written
+exactly once in it is answered.
+
 ## The command
 
 ```bash

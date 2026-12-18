@@ -189,7 +189,7 @@ fill a model slot). Slots are located by param name (`model`, `loss_fn`,
 `lightning`) get curated configs.
 
 **Naming discipline:** `Download*` / `*To*` / `*Trainer` / `*Evaluator` are auto-wrappable as MCP
-tools. There is ONE runner — `<runner> run <config.yaml>` — and what used to be a CLI verb is now
+tools. There is ONE runner — `<runner> run <config.yaml>` — and a CLI verb is
 encoded in the config (the runnable's class + its `task:`). Adding a CLI subcommand? Sketch its MCP
 tool in the same change; if the tool would be awkward, the CLI is too.
 
@@ -338,10 +338,11 @@ mypkg-classification = "mypkg.classification"   # import the module so register(
     random=False,          # non-deterministic → editors re-execute the node every run
     constant=False,        # pure value producer → exporters fold it into the static config
     eager=False,           # __init__ does real work; configure() warns on post-construction setattr
-    broadcast=True,        # False = never receives bare/glob broadcasts
+    broadcast=True,        # False = never receives bare/glob broadcasts; "declared" = close a **kwargs accept-list
     capture=True,          # False = don't capture ctor kwargs (heavy disposable args)
     broadcast_attrs=None,  # declare body-slot names for frozen/zipped deployments
     strict_typing=False,   # render Union[int, str] as two typed sockets instead of one STRING
+    strict_attrs=False,    # True = an addressed key the class declares nowhere is refused
     display_name=None,     # human-readable UI label
 )
 # Third-party classes/functions: confluid.register(cls, task=…, role=…, lazy=…, category=…)

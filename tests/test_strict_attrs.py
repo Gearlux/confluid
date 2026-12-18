@@ -2,7 +2,7 @@
 
 Confluid is permissive by default, and deliberately so: ``_apply_post_init_attrs``
 exists to assign kwargs the constructor did not take, which is how the
-post-construction toggle pattern works. Since 2026-08-12 an undeclared key WARNS
+post-construction toggle pattern works. An undeclared key WARNS
 and records ``"unknown-attribute"`` on both paths (option B1), but it still lands.
 
 This mark is the opt-in that turns that warning into a refusal, for a class whose
@@ -11,7 +11,7 @@ constructor parameters (or the callable's own signature for a builder function),
 public settable class attributes, and ``__init__``-body slots — i.e. exactly
 ``introspect.slot_names(target, _DECLARED_KINDS)``.
 
-Two decisions, taken 2026-08-12:
+Two decisions:
 
 * ``register()`` carries it too, for the reason it carries ``broadcast=False`` —
   a class you do not own is the one you cannot fix by editing its declaration.
@@ -220,7 +220,7 @@ def _collate_for_strict(batch: Any) -> Any:
 
 
 def test_strict_accepts_a_none_valued_and_an_assigned_callable_class_attr() -> None:
-    """N6 (review 2026-08-19) — the docs' accept-list ("public settable class
+    """N6 — the docs' accept-list ("public settable class
     attributes") includes `timeout = None` and an assigned function; strict mode
     refused both while accepting `batch_size = 32` only because its value
     happened to be a non-None non-callable."""

@@ -1,9 +1,9 @@
 """What each subsystem thinks a class's configurable slots are — and why they differ.
 
-Six readers ask "which slots does this target have". They gave **five different
-answers** for one class until 2026-08-12, because five of them hand-rolled their
-own "minus self/cls" filter with a different set of parameter-kind exclusions.
-They now project from the ONE ``introspect.slots()`` enumeration, and the answers
+Six readers ask "which slots does this target have". Five hand-rolled "minus self/cls"
+filters, each with a different set of parameter-kind exclusions, gave **five different
+answers** for one class. The readers project from the ONE ``introspect.slots()``
+enumeration, and the answers
 collapse to **three** — one per question actually being asked:
 
 ===========================================  =========================  ==============================
@@ -139,9 +139,8 @@ def test_the_readers_give_one_answer_per_question_they_ask() -> None:
     # GUI renders fields in the order the author declared them), the others sort.
     distinct = {frozenset(answer or ()) for answer in _readers(Spread).values()}
     assert len(distinct) == 3, "three questions, three answers — a reader may differ, but only on purpose"
-    # ``get_hierarchy`` MOVED between answers on 2026-08-12: it now reports body
-    # slots (option B), so a CLI's ``--docs`` lists the same knobs a form editor
-    # offers. It used to sit with ``input_specs`` on the signature-only answer.
+    # ``get_hierarchy`` reports body slots (option B), so a CLI's ``--docs`` lists the
+    # same knobs a form editor offers — not the signature-only answer of ``input_specs``.
 
 
 def test_a_param_literally_named_args_or_kwargs_is_a_slot_for_EVERY_reader() -> None:
@@ -183,9 +182,9 @@ def test_deliberate_only_input_specs_stops_at_the_signature() -> None:
     """A body slot IS a configurable slot (the class-design convention, rule 4).
 
     The accept-list needs it so a key can land there, ``to_pydantic`` so a form
-    offers it, and ``get_hierarchy`` so a CLI's ``--docs`` lists it (option B,
-    2026-08-12 — it used to stop at the signature, so ``--docs`` showed fewer
-    knobs before a config was flowed than after).
+    offers it, and ``get_hierarchy`` so a CLI's ``--docs`` lists it (option B —
+    a signature-only walk would show fewer ``--docs`` knobs before a config is
+    flowed than after).
 
     ``input_specs`` alone still stops there, and that IS its question: it reports
     the I/O CONTRACT — what a caller must supply to construct the object — which
@@ -359,7 +358,7 @@ def test_the_two_walkers_answer_different_questions_by_design() -> None:
 
 
 # --------------------------------------------------------------------------------------
-# The static walker reports BODY SLOTS too (option B, 2026-08-12)
+# The static walker reports BODY SLOTS too (option B)
 # --------------------------------------------------------------------------------------
 #
 # ``get_hierarchy`` walked the signature only, so a CLI's ``--docs`` showed fewer
@@ -508,7 +507,7 @@ def test_both_walkers_agree_about_foreign_body_slots() -> None:
 
 
 # --------------------------------------------------------------------------------------
-# The read-only property IS the opt-out — ``@ignore_config`` was removed (2026-08-13)
+# The read-only property IS the opt-out — there is no ``@ignore_config``
 # --------------------------------------------------------------------------------------
 
 

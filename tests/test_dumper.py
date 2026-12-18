@@ -287,7 +287,7 @@ def test_a_nested_non_configurable_class_value_dumps_its_qualname() -> None:
 
 
 # ---------------------------------------------------------------------------
-# BODY SLOTS are dumped too (review 2026-08-13 F2)
+# BODY SLOTS are dumped too (F2)
 #
 # `dump()` reconstructed a node from its CONSTRUCTOR params only, so an
 # `__init__`-body attribute — a first-class configurable slot that `configure()`
@@ -456,7 +456,7 @@ def test_a_setterless_property_is_still_not_dumped() -> None:
 
 # ---------------------------------------------------------------------------
 # A MARKER's target is named by the REGISTRY, like a live instance's
-# (review 2026-08-13 F3)
+# (F3)
 #
 # The live-instance branch asks `registry.key_for()` so the emitted name
 # re-resolves to THIS class rather than to whichever namesake wins a bare
@@ -566,7 +566,7 @@ def test_a_STRING_marker_target_passes_through_verbatim() -> None:
 
 
 # --- a property-shadowed ctor param dumps the CAPTURED value, getter never runs
-# (review 2026-08-19 CD2) ----------------------------------------------------------
+# (CD2) ----------------------------------------------------------
 
 
 def test_a_property_shadowed_ctor_param_dumps_the_captured_value_without_running_the_getter() -> None:
@@ -613,7 +613,7 @@ def test_configure_of_a_property_shadowed_param_class_touches_nothing_derived() 
 
 
 # --- value-faithful opaque spellings, **kwargs extras, and the F3 rule's second
-# branch (review 2026-08-19 CD9 / CD11 / CD12) --------------------------------------
+# branch (CD9 / CD11 / CD12) --------------------------------------
 
 
 def test_a_path_valued_attribute_round_trips_as_its_string() -> None:
@@ -725,7 +725,7 @@ def test_a_stamped_function_target_dumps_its_registry_key_not_an_address() -> No
 
 
 def test_a_literal_dollar_survives_the_round_trip(monkeypatch: pytest.MonkeyPatch) -> None:
-    """CD10 (review 2026-08-19) — dump() wrote `$RUN_USER` unescaped and the reload
+    """CD10 — dump() wrote `$RUN_USER` unescaped and the reload
     interpolated it; the dumper now emits `$$` and the loader collapses it."""
     monkeypatch.setenv("RUN_USER", "gert")
 
@@ -756,7 +756,7 @@ def test_a_dollar_in_a_mapping_key_round_trips() -> None:
 
 
 def test_a_slots_class_round_trips_its_body_slot() -> None:
-    """N8 (review 2026-08-19) — the member descriptor read as a class_attr, so
+    """N8 — the member descriptor read as a class_attr, so
     dump() dropped the configured value and the reload restored the default."""
 
     @configurable
@@ -772,7 +772,7 @@ def test_a_slots_class_round_trips_its_body_slot() -> None:
 
 
 def test_dollar_keys_nested_in_a_markers_kwargs_round_trip() -> None:
-    """CD5 (review 2026-08-22) — the key collapse lived in the plain-dict branch only, so a
+    """CD5 — the key collapse lived in the plain-dict branch only, so a
     dict INSIDE a marker's kwargs reloaded with `$$k`."""
 
     @configurable
@@ -863,7 +863,7 @@ def test_a_class_valued_kwarg_is_qualified_too() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# review 2026-08-22 N1 — dump() emitted every __init__-body attribute of a base class
+# N1 — dump() emitted every __init__-body attribute of a base class
 # that is NOT @configurable (a keras.Model subclass dumped `compiled`, `built`,
 # `supports_jit`, … and a placeholder that reloaded as an EMPTY list; a Lightning
 # module dumped `prepare_data_per_node`). The dump now carries the slots the schema
@@ -895,7 +895,7 @@ def test_a_library_base_classes_body_attributes_are_not_dumped() -> None:
 
 
 def test_a_library_base_attribute_is_dumped_only_when_a_config_set_it_on_load() -> None:
-    """The con case of the 2026-09-26 triage, measured milder than presented: a key a
+    """The con case of the triage, measured milder than presented: a key a
     config set on load() rides ``__confluid_extra__`` (the engine records every
     post-construction set), so it is still written and round-trips. A value set in
     Python code or by configure() is not recorded — the reload restores the base's."""
